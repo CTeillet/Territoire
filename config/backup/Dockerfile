@@ -1,5 +1,5 @@
 # Image du service db-backup (docker-compose.yml) : pg_dump, age (chiffrement) et rclone (envoi externe)
-FROM rclone/rclone:1.75.2 AS rclone
+FROM rclone/rclone:1.76.0 AS rclone
 
 # Seul le client PostgreSQL sert : même version majeure que le serveur (17, image postgis/postgis de docker-compose.yml),
 # à monter en même temps que lui. Pas l'image postgis : les bibliothèques PostGIS sont inutiles pour pg_dump.
