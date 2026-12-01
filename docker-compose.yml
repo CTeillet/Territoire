@@ -178,7 +178,7 @@ services:
 
   postgres-exporter:
     <<: *observabilite
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
     environment:
       DATA_SOURCE_URI: "postgis:5432/territoire?sslmode=disable"
       # Rôle postgres_exporter (statistiques seulement, README > Rôles PostgreSQL) ; admin tant qu'il n'est pas créé
