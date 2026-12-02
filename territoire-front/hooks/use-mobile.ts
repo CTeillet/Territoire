@@ -9,6 +9,11 @@ function subscribe(onChange: () => void) {
   return () => mql.removeEventListener("change", onChange);
 }
 
+/** Largeur de téléphone au moment de l'appel, hors rendu (gestes, clavier). */
+export function isMobileViewport() {
+  return window.matchMedia(MOBILE_QUERY).matches;
+}
+
 /** Largeur de téléphone ; faux pendant le rendu serveur et l'hydratation. */
 export function useIsMobile() {
   return React.useSyncExternalStore(

@@ -2,13 +2,13 @@
 
 import React, { useMemo, useState } from "react";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -122,13 +122,19 @@ const AssignTerritoryDialog: React.FC<AssignTerritoryDialogProps> = ({
   const isDisabled = selectedPerson !== null;
 
   return (
-    <AlertDialog open={isOpen} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            Assigner une personne au territoire
-          </AlertDialogTitle>
-        </AlertDialogHeader>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        // Fermée sans enregistrer (modifications abandonnées) : rouverte, elle repart de zéro
+        if (!open) form.reset();
+        onOpenChange(open);
+      }}
+      hasUnsavedChanges={form.formState.isDirty}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Assigner une personne au territoire</DialogTitle>
+        </DialogHeader>
 
         <Form {...form}>
           <form
@@ -244,14 +250,18 @@ const AssignTerritoryDialog: React.FC<AssignTerritoryDialogProps> = ({
               )}
             />
 
-            <AlertDialogFooter>
-              <AlertDialogCancel type="button">Annuler</AlertDialogCancel>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Annuler
+                </Button>
+              </DialogClose>
               <Button type="submit">Confirmer l&apos;assignation</Button>
-            </AlertDialogFooter>
+            </DialogFooter>
           </form>
         </Form>
-      </AlertDialogContent>
-    </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 };
 

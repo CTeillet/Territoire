@@ -174,7 +174,8 @@ export function QuickSearch() {
         label: "Recherche rapide",
         vimBindings: false,
       }}
-      className="top-4 translate-y-0 sm:top-[15%]"
+      // Ordinateur : en haut de l'écran, comme Spotlight ; téléphone : volet posé sur le clavier
+      className="md:top-[15%] md:translate-y-0"
     >
       <CommandInput
         value={query}

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -203,7 +204,18 @@ function NewRequest({
           Fais une demande à ton responsable : choisis une ville si tu as une
           préférence.
         </p>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog
+          open={open}
+          onOpenChange={(next) => {
+            // Fermée sans envoyer (demande abandonnée) : rouverte, elle repart de zéro
+            if (!next) {
+              setCity(ANY_CITY);
+              setComment("");
+            }
+            setOpen(next);
+          }}
+          hasUnsavedChanges={city !== ANY_CITY || comment.trim() !== ""}
+        >
           <DialogTrigger asChild>
             <Button className="w-full sm:w-auto">Demander un territoire</Button>
           </DialogTrigger>
@@ -249,13 +261,11 @@ function NewRequest({
                 </p>
               </div>
               <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setOpen(false)}
-                >
-                  Annuler
-                </Button>
+                <DialogClose asChild>
+                  <Button type="button" variant="outline">
+                    Annuler
+                  </Button>
+                </DialogClose>
                 <Button type="submit" disabled={sending}>
                   {sending ? "Envoi..." : "Envoyer la demande"}
                 </Button>

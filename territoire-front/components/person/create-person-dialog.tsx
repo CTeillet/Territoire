@@ -2,14 +2,14 @@
 
 import React, { useState } from "react";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -85,22 +85,25 @@ const CreatePersonDialog: React.FC<CreatePersonDialogProps> = ({
   };
 
   return (
-    <AlertDialog
+    <Dialog
       open={dialogOpen}
       onOpenChange={(open) => {
+        // Fermée sans enregistrer (modifications abandonnées) : rouverte, elle repart de zéro
+        if (!open) form.reset();
         setDialogOpen(open);
       }}
+      hasUnsavedChanges={form.formState.isDirty}
     >
-      <AlertDialogTrigger asChild>
+      <DialogTrigger asChild>
         <Button>
           <Plus aria-hidden="true" />
           Ajouter une personne
         </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Créer une nouvelle personne</AlertDialogTitle>
-        </AlertDialogHeader>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Créer une nouvelle personne</DialogTitle>
+        </DialogHeader>
 
         <Form {...form}>
           <form
@@ -178,16 +181,20 @@ const CreatePersonDialog: React.FC<CreatePersonDialogProps> = ({
               )}
             />
 
-            <AlertDialogFooter>
-              <AlertDialogCancel type="button">Annuler</AlertDialogCancel>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Annuler
+                </Button>
+              </DialogClose>
               <Button type="submit" disabled={isLoading}>
                 {isLoading ? "Ajout en cours..." : "Ajouter la personne"}
               </Button>
-            </AlertDialogFooter>
+            </DialogFooter>
           </form>
         </Form>
-      </AlertDialogContent>
-    </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 };
 

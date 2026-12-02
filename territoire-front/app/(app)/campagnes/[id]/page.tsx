@@ -27,14 +27,15 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { toast } from "sonner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { SimplifiedTerritory } from "@/models/territory";
 import { useAppDispatch, useAppSelector } from "@/store/store";
 import {
@@ -260,29 +261,27 @@ export default function CampaignDetailPage() {
           !campaign.closed &&
           canManage && (
             <>
-              <Dialog open={showCloseDialog} onOpenChange={setShowCloseDialog}>
-                <DialogTrigger asChild>
+              <AlertDialog
+                open={showCloseDialog}
+                onOpenChange={setShowCloseDialog}
+              >
+                <AlertDialogTrigger asChild>
                   <Button variant="destructive-outline">
                     Clôturer la campagne
                   </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[500px]">
-                  <DialogHeader>
-                    <DialogTitle>Clôturer la campagne</DialogTitle>
-                    <DialogDescription>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Clôturer la campagne</AlertDialogTitle>
+                    <AlertDialogDescription>
                       Êtes-vous sûr de vouloir clôturer cette campagne ? Cette
                       action créera des assignations pour tous les territoires
                       qui ont été utilisés pendant la campagne et ne pourra pas
                       être annulée.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowCloseDialog(false)}
-                    >
-                      Annuler
-                    </Button>
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Annuler</AlertDialogCancel>
                     <Button
                       variant="destructive"
                       onClick={handleCloseCampaign}
@@ -292,34 +291,29 @@ export default function CampaignDetailPage() {
                         ? "Clôture en cours..."
                         : "Clôturer la campagne"}
                     </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-              <Dialog
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+              <AlertDialog
                 open={showDeleteDialog}
                 onOpenChange={setShowDeleteDialog}
               >
-                <DialogTrigger asChild>
+                <AlertDialogTrigger asChild>
                   <Button variant="destructive-outline">
                     <Trash2 aria-hidden="true" />
                     Supprimer
                   </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[500px]">
-                  <DialogHeader>
-                    <DialogTitle>Supprimer la campagne</DialogTitle>
-                    <DialogDescription>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Supprimer la campagne</AlertDialogTitle>
+                    <AlertDialogDescription>
                       Êtes-vous sûr de vouloir supprimer cette campagne ? Cette
                       action ne pourra pas être annulée.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowDeleteDialog(false)}
-                    >
-                      Annuler
-                    </Button>
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Annuler</AlertDialogCancel>
                     <Button
                       variant="destructive"
                       onClick={handleDeleteCampaign}
@@ -329,9 +323,9 @@ export default function CampaignDetailPage() {
                         ? "Suppression en cours..."
                         : "Supprimer la campagne"}
                     </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </>
           )
         }

@@ -1,14 +1,14 @@
 "use client";
 
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RefreshCcw, Plus } from "lucide-react";
@@ -53,42 +53,48 @@ const formSchema = z.object({
     .max(128, "Le mot de passe doit contenir au plus 128 caractères"),
 });
 
+/** Formulaire vide, avec un mot de passe neuf. */
+const newUserValues = (): z.infer<typeof formSchema> => ({
+  username: "",
+  email: "",
+  role: "UTILISATEUR",
+  password: generatePassword(),
+});
+
 const CreateUserDialog = ({ onCreate }: CreateUserDialogProps) => {
   const [open, setOpen] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      username: "",
-      email: "",
-      role: "UTILISATEUR",
-      password: generatePassword(),
-    },
+    defaultValues: newUserValues(),
   });
 
   const handleSubmit = (values: z.infer<typeof formSchema>) => {
     onCreate(values);
-    form.reset({
-      username: "",
-      email: "",
-      role: "UTILISATEUR",
-      password: generatePassword(),
-    });
+    form.reset(newUserValues());
     setOpen(false);
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger asChild>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // Fermée sans enregistrer (modifications abandonnées) : rouverte, elle repart de zéro
+        if (!next) form.reset(newUserValues());
+        setOpen(next);
+      }}
+      hasUnsavedChanges={form.formState.isDirty}
+    >
+      <DialogTrigger asChild>
         <Button className="max-md:h-11 max-md:w-full">
           <Plus />
           Ajouter un utilisateur
         </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Créer un nouvel utilisateur</AlertDialogTitle>
-        </AlertDialogHeader>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Créer un nouvel utilisateur</DialogTitle>
+        </DialogHeader>
         <Form {...form}>
           <form
             onSubmit={form.handleSubmit(handleSubmit)}
@@ -172,14 +178,18 @@ const CreateUserDialog = ({ onCreate }: CreateUserDialogProps) => {
                 </FormItem>
               )}
             />
-            <AlertDialogFooter className="flex justify-end gap-2">
-              <AlertDialogCancel type="button">Annuler</AlertDialogCancel>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Annuler
+                </Button>
+              </DialogClose>
               <Button type="submit">Créer</Button>
-            </AlertDialogFooter>
+            </DialogFooter>
           </form>
         </Form>
-      </AlertDialogContent>
-    </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 };
 
