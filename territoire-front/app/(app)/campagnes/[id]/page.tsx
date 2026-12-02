@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { useParams } from "next/navigation";
+import { useLeavePage } from "@/hooks/use-back-navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,7 +54,7 @@ import {
 } from "@/components/shared/page-layout";
 
 export default function CampaignDetailPage() {
-  const router = useRouter();
+  const leavePage = useLeavePage();
   const params = useParams();
   const campaignId = params.id as string;
 
@@ -208,8 +209,8 @@ export default function CampaignDetailPage() {
 
       toast.success("La campagne a été supprimée avec succès.");
 
-      // Navigate back to the campaigns list
-      router.push("/campagnes");
+      // Retour à la page d'où l'on venait (la liste des campagnes, en général)
+      leavePage("/campagnes");
     } catch (error) {
       console.error("Error deleting campaign:", error);
       toast.error(

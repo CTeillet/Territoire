@@ -7,7 +7,10 @@ import { ArchiveTerritoryButton } from "@/components/territory/id/archive-territ
 import { ArchivePersonButton } from "@/components/person/archive-person-button";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+}));
 
 const archivedTerritory = {
   id: "t1",
@@ -28,6 +31,7 @@ describe("Archivage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     push.mockReset();
+    replace.mockReset();
   });
 
   it("liste les archives et restaure un territoire", async () => {
@@ -106,7 +110,7 @@ describe("Archivage", () => {
         name: "Archiver",
       })
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/territoires"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/territoires"));
   });
 
   it("marque une personne comme partie", async () => {

@@ -39,7 +39,12 @@ export default function RootLayout({
       >
         <ReduxProvider>
           {children}
-          <Toaster position="bottom-center" />
+          {/* Au-dessus de la barre d'onglets du téléphone et du trait d'accueil de l'iPhone */}
+          <Toaster
+            position="bottom-center"
+            offset={{ bottom: "calc(var(--bottom-chrome) + 1.5rem)" }}
+            mobileOffset={{ bottom: "calc(var(--bottom-chrome) + 1rem)" }}
+          />
           <ServiceWorker />
         </ReduxProvider>
       </body>

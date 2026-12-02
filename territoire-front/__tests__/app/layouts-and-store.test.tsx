@@ -7,7 +7,7 @@ import { useSelector } from "react-redux";
 import PublicAccessLayout, {
   metadata as publicMetadata,
 } from "@/app/m/[token]/layout";
-import AppLayout from "@/app/(app)/layout";
+import AppLayout, { viewport as appViewport } from "@/app/(app)/layout";
 import RootLayout, { metadata as rootMetadata } from "@/app/layout";
 import type { RootState } from "@/store/store";
 
@@ -26,6 +26,13 @@ vi.mock("@/components/quick-search", () => ({
 // Bandeau WhatsApp testé à part (il lit le rôle dans le store)
 vi.mock("@/components/whatsapp-status-banner", () => ({
   WhatsAppStatusBanner: () => null,
+}));
+// Barres du téléphone testées à part (elles lisent la session dans le store)
+vi.mock("@/components/mobile-nav/mobile-top-bar", () => ({
+  MobileTopBar: () => null,
+}));
+vi.mock("@/components/mobile-nav/mobile-tab-bar", () => ({
+  MobileTabBar: () => null,
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
@@ -62,6 +69,14 @@ describe("Mises en page", () => {
     expect(
       screen.getByRole("button", { name: "Toggle Sidebar" })
     ).toBeInTheDocument();
+  });
+
+  it("l'application de gestion occupe tout l'écran de l'iPhone, zones sûres comprises", () => {
+    expect(appViewport).toEqual({
+      width: "device-width",
+      initialScale: 1,
+      viewportFit: "cover",
+    });
   });
 
   it("ne rend la page qu'après l'hydratation : la session, inconnue du serveur, ne la fait plus échouer", async () => {

@@ -299,8 +299,10 @@ struct TMSRootView: View {
 
     var body: some View {
         TMSWebView(webView: web.webView)
-            // WebKit already keeps the focused field above the keyboard.
-            .ignoresSafeArea(.keyboard)
+            // Edge to edge, like a native app: the page goes under the status bar and the home indicator. Its
+            // viewport-fit=cover lets it place its bars with env(safe-area-inset-*); a page without it is still kept
+            // clear of them by WebKit. WebKit also keeps the focused field above the keyboard.
+            .ignoresSafeArea()
             .overlay {
                 if let failure = web.failure {
                     unreachable(failure)

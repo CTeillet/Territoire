@@ -5,6 +5,8 @@ import {
   ChartBar,
   Clock,
   Contact,
+  Ellipsis,
+  House,
   Inbox,
   MapPin,
   Printer,
@@ -71,5 +73,31 @@ export const otherItems = [
     title: "Paramètres",
     url: "/parametres",
     icon: Settings,
+  },
+];
+
+/**
+ * Barre d'onglets du téléphone (app iOS comprise), comme sur iPhone : les rubriques principales, cinq au plus et
+ * d'un seul mot ; les autres sont rangées sous « Plus ». Demandes n'apparaît qu'aux rôles qui les traitent.
+ */
+export const tabItems = [
+  { title: "Accueil", url: "/", icon: House },
+  { title: "Territoires", url: "/territoires", icon: Building },
+  { title: "Personnes", url: "/personnes", icon: Contact },
+  { title: "Demandes", url: "/demandes", icon: Inbox },
+  { title: "Plus", url: "/plus", icon: Ellipsis },
+];
+
+const tabUrls = new Set(tabItems.map((item) => item.url));
+
+/** Page « Plus » : les rubriques absentes de la barre d'onglets, groupées comme dans le menu latéral. */
+export const moreSections = [
+  {
+    title: "Territoires",
+    items: territoryItems.filter((item) => !tabUrls.has(item.url)),
+  },
+  {
+    title: "Gestion",
+    items: otherItems.filter((item) => !tabUrls.has(item.url)),
   },
 ];

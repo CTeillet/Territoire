@@ -200,6 +200,81 @@
 }
 
 /*
+ * Téléphone (app iOS comprise) : barre d'onglets flottante en bas (cf. MobileTabBar). Sa capsule descend dans la
+ * zone du trait d'accueil sans le toucher, comme sur iPhone. --bottom-chrome est la hauteur à laisser libre en bas
+ * de l'écran (fin des pages, notifications) : la barre d'onglets si elle est affichée, sinon le trait d'accueil.
+ */
+:root {
+  --tab-bar-height: 3.75rem;
+  --tab-bar-bottom: max(calc(env(safe-area-inset-bottom) - 0.75rem), 0.75rem);
+  --bottom-chrome: env(safe-area-inset-bottom);
+}
+
+@media (max-width: 47.99rem) {
+  :root:has([data-slot="tab-bar"]) {
+    --bottom-chrome: calc(
+      var(--tab-bar-height) + var(--tab-bar-bottom) + 0.5rem
+    );
+  }
+}
+
+@layer base {
+  html {
+    /* Fond révélé quand la page rebondit en haut ou en bas (défilement élastique d'iOS) : celui des pages */
+    background-color: var(--canvas);
+    /* Pas de surbrillance grise au toucher ni de zoom au double toucher ; le pincement reste possible */
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  /*
+   * Écran tactile : chaque bouton se touche sur au moins 44 × 44 px (règle d'Apple) sans changer d'apparence, grâce
+   * à une zone invisible autour des plus petits ; il s'assombrit pendant l'appui, et un appui long ne sélectionne
+   * pas son libellé. :where() laisse les classes de position (absolute, fixed...) l'emporter. Les onglets (Tabs)
+   * en sont exclus : leur ::after est le trait de l'onglet actif.
+   */
+  @media (pointer: coarse) {
+    :where(
+      [data-slot="button"],
+      [data-slot="select-trigger"],
+      [data-slot="checkbox"],
+      [data-slot="radio-group-item"],
+      [data-slot="sidebar-trigger"]
+    ) {
+      position: relative;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    :where(
+      [data-slot="button"],
+      [data-slot="select-trigger"],
+      [data-slot="checkbox"],
+      [data-slot="radio-group-item"],
+      [data-slot="sidebar-trigger"]
+    )::after {
+      content: "";
+      position: absolute;
+      inset-block: min(0px, calc((100% - 44px) / 2));
+      inset-inline: min(0px, calc((100% - 44px) / 2));
+    }
+
+    :where([data-slot="button"]):not(:disabled):active {
+      opacity: 0.6;
+    }
+  }
+}
+
+/*
+ * Cartes (Leaflet, MapLibre) : leurs calques (z-index 400 à 1000) restent dans la carte, sous les barres du
+ * téléphone, les menus et les fenêtres.
+ */
+.leaflet-container,
+.maplibregl-map {
+  isolation: isolate;
+}
+
+/*
  * Leaflet : un clic sur un polygone (path SVG .leaflet-interactive) lui donne
  * le focus, et le navigateur dessine alors un contour rectangulaire autour de
  * sa boîte englobante. Ces paths ne sont pas atteignables au clavier, on

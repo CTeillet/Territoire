@@ -143,3 +143,35 @@ export function mockApi(routes: Record<string, Route>) {
         : jsonResponse(value);
     });
 }
+
+/**
+ * API Navigation simulée (absente de jsdom) : `paths` est l'historique de l'onglet, la page affichée est la
+ * dernière. `navigate` change d'historique comme une navigation ; `restore` retire l'API.
+ */
+export function stubNavigationHistory(paths: string[]) {
+  const navigation = new EventTarget();
+  const setHistory = (next: string[]) => {
+    const entries = next.map((path, index) => ({
+      url: new URL(path, window.location.origin).href,
+      index,
+    }));
+    Object.assign(navigation, {
+      currentEntry: entries[entries.length - 1] ?? null,
+      entries: () => entries,
+    });
+  };
+  setHistory(paths);
+  Object.defineProperty(window, "navigation", {
+    value: navigation,
+    configurable: true,
+  });
+  return {
+    navigate(next: string[]) {
+      setHistory(next);
+      navigation.dispatchEvent(new Event("currententrychange"));
+    },
+    restore() {
+      delete (window as { navigation?: unknown }).navigation;
+    },
+  };
+}
