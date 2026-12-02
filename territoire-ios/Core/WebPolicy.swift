@@ -88,7 +88,7 @@ enum WebPolicy {
         var rules = [
             // "//host/path" is a link to another site written without its scheme.
             LinkRule(selector: #"a[href^="/"]:not([href^="//"])"#) { $0.hasPrefix("/") && !$0.hasPrefix("//") },
-            LinkRule(selector: #"a[href^="#"]"#) { $0.hasPrefix("#") },
+            LinkRule(selector: ##"a[href^="#"]"##) { $0.hasPrefix("#") },
             LinkRule(selector: #"a[href^="?"]"#) { $0.hasPrefix("?") },
         ]
         guard let origin = webOrigin(of: base) else { return rules }
