@@ -51,6 +51,11 @@ fichier LBX pour Brother Design&Print 2 : seule l'app imprime directement. Les l
 ## Ce que l'app fait du site
 
 - Les pages de TMS restent dans l'app ; retour arrière par glissement depuis le bord.
+- Depuis la version 2.3, la page occupe tout l'écran, sous la barre d'état et le trait
+  d'accueil, comme une app native. Sur téléphone, TMS y place une barre de navigation
+  (bouton retour vers la page précédente, recherche) et une barre d'onglets en bas
+  (Accueil, Territoires, Personnes, Demandes, Plus). Déployer le site avant l'app : une
+  page qui ne prévoit pas les zones sûres reste tenue à l'écart par WebKit.
 - Les itinéraires (Google Maps, Plans, Waze) et les autres sites s'ouvrent dans leur
   app ou dans Safari. Les liens vers une autre app que Téléphone, Messages, Mail ou
   Plans sont ignorés.

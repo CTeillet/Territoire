@@ -29,12 +29,9 @@ import NavUser from "@/components/nav-user";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { canSendAccess } from "@/lib/person-access-api";
-import {
-  fetchPendingTerritoryRequestCount,
-  TERRITORY_REQUESTS_CHANGED,
-} from "@/lib/territory-request-api";
+import { usePendingRequestCount } from "@/hooks/use-pending-request-count";
 import { toneMark } from "@/components/shared/tones";
 import { cn } from "@/lib/utils";
 
@@ -45,9 +42,13 @@ export function AppSidebar() {
   // La session n'est connue que du navigateur (cookies) : rien qui en dépende au rendu serveur ni à l'hydratation
   const isClient = useIsClient();
   const canSeeRequests = isClient && canSendAccess(user?.role);
-  const pendingRequests = usePendingRequestCount(canSeeRequests, pathname);
-  // Sur téléphone, le menu recouvre la page : il se referme une fois la page choisie
-  const { setOpenMobile } = useSidebar();
+  // Sur téléphone, le menu recouvre la page : il se referme une fois la page choisie. La barre d'onglets y
+  // affiche déjà le nombre de demandes : il n'est demandé qu'une fois.
+  const { setOpenMobile, isMobile } = useSidebar();
+  const pendingRequests = usePendingRequestCount(
+    canSeeRequests && !isMobile,
+    pathname
+  );
   const shortcut = useQuickSearchShortcut();
 
   // Check if any territory page is active
@@ -99,7 +100,8 @@ export function AppSidebar() {
   );
 
   return (
-    <Sidebar>
+    // iPhone à l'horizontale dans Safari : le menu ne passe pas sous l'encoche (page bord à bord)
+    <Sidebar className="bg-sidebar pl-[env(safe-area-inset-left)]">
       {/* Utilisation de flex pour positionner NavUser en bas */}
       <SidebarContent className="bg-sidebar flex flex-col h-full justify-between">
         <SidebarGroup className="mt-8">
@@ -179,28 +181,4 @@ export function AppSidebar() {
       </SidebarContent>
     </Sidebar>
   );
-}
-
-/** Nombre de demandes de territoire en attente, rafraîchi à chaque navigation et après chaque action sur une demande. */
-function usePendingRequestCount(enabled: boolean, pathname: string) {
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    const refresh = () =>
-      fetchPendingTerritoryRequestCount()
-        .then((value) => !cancelled && setCount(value))
-        .catch(() => {
-          // Compteur indicatif : une erreur ne doit pas gêner la navigation
-        });
-    refresh();
-    window.addEventListener(TERRITORY_REQUESTS_CHANGED, refresh);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(TERRITORY_REQUESTS_CHANGED, refresh);
-    };
-  }, [enabled, pathname]);
-
-  return enabled ? count : 0;
 }

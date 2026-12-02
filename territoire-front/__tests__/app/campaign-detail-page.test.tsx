@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { jsonResponse, mockApi, renderWithStore } from "../test-utils";
 
 const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
   useParams: () => ({ id: "c1" }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -79,6 +80,7 @@ describe("Page détail d'une campagne", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     push.mockClear();
+    replace.mockClear();
     vi.mocked(toast.success).mockClear();
     vi.mocked(toast.error).mockClear();
   });
@@ -244,7 +246,8 @@ describe("Page détail d'une campagne", () => {
       })
     );
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/campagnes"));
+    // Sans page précédente dans l'historique : la liste remplace la fiche supprimée
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/campagnes"));
     expect(toast.success).toHaveBeenCalledWith(
       "La campagne a été supprimée avec succès."
     );
@@ -268,7 +271,7 @@ describe("Page détail d'une campagne", () => {
         "Une erreur est survenue lors de la suppression de la campagne"
       )
     );
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("affiche l'usage des territoires d'une campagne clôturée, sans actions", async () => {

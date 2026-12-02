@@ -38,7 +38,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { useRouter } from "next/navigation";
+import { useLeavePage } from "@/hooks/use-back-navigation";
+import { PageTitle } from "@/components/shared/page-title";
 import { TerritoryStatusBadge } from "@/components/territory/territory-status-badge";
 import { LostBadge } from "@/components/territory/lost-badge";
 import { ArchiveTerritoryButton } from "@/components/territory/id/archive-territory-button";
@@ -70,7 +71,7 @@ const TerritoryHeader = ({
   hasHistory = false,
 }: TerritoryHeaderProps) => {
   const dispatch = useDispatch<AppDispatch>();
-  const router = useRouter();
+  const leavePage = useLeavePage();
   const user = useSelector((state: RootState) => state.auth.user);
   const cities = useSelector((state: RootState) => state.cities.cities);
 
@@ -108,13 +109,15 @@ const TerritoryHeader = ({
   const handleDelete = () => {
     dispatch(deleteTerritory(territoryId)).then((action) => {
       if (deleteTerritory.fulfilled.match(action)) {
-        router.push("/territoires"); // ✅ Redirige après suppression réussie
+        // Comme sur iPhone, la fiche supprimée se referme : retour à la page d'où l'on venait
+        leavePage("/territoires");
       }
     });
   };
 
   return (
     <div className="rounded-xl border bg-card p-4 shadow-sm md:p-6">
+      <PageTitle title={`Territoire ${name}`} />
       {/* Nom et édition */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center">

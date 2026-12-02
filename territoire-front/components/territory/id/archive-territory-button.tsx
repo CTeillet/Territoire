@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useLeavePage } from "@/hooks/use-back-navigation";
 import { Archive } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export function ArchiveTerritoryButton({
   territoryId: string;
   territoryName: string;
 }) {
-  const router = useRouter();
+  const leavePage = useLeavePage();
   const [archiving, setArchiving] = useState(false);
 
   const archive = async () => {
@@ -37,7 +37,7 @@ export function ArchiveTerritoryButton({
     try {
       await archiveTerritory(territoryId);
       toast.success(`Territoire ${territoryName} archivé`);
-      router.push("/territoires");
+      leavePage("/territoires");
     } catch (e) {
       toast.error((e as Error).message);
       setArchiving(false);
