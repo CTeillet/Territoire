@@ -201,10 +201,11 @@ Validation sur iPhone (Safari, puis TMS installé sur l'écran d'accueil) :
 
 ### Sauvegardes de la base
 Le service `db-backup` (`config/backup`) fait chaque nuit à 02:00 UTC un `pg_dump`, le chiffre avec [age](https://age-encryption.org) et l'envoie avec [rclone](https://rclone.org) dans le dossier `territoire-backups` d'un Google Drive. Le VPS n'a que la clé publique : il ne peut pas relire ses propres sauvegardes, et Google ne voit que des fichiers chiffrés. Dans ce dossier :
-- `daily/territoire_<date>.dump.age` : une par jour, gardées 30 jours (`BACKUP_RETENTION_DAYS`) ;
+- `daily/territoire_<date>.dump.age` : une par jour, gardées 7 jours (`BACKUP_RETENTION_DAYS`) ;
+- `weekly/territoire_<année>-W<semaine>.dump.age` : la première de chaque semaine (à partir du lundi), gardée 35 jours (`BACKUP_WEEKLY_RETENTION_DAYS`) ;
 - `monthly/territoire_<mois>.dump.age` : la première de chaque mois, gardée 365 jours (`BACKUP_MONTHLY_RETENTION_DAYS`).
 
-Les fichiers supprimés par la rotation passent encore 30 jours dans la corbeille du Drive. Tout autre stockage géré par rclone (S3, Backblaze B2, SFTP…) marche aussi : seuls `rclone config` et `BACKUP_REMOTE` changent.
+Ces durées se règlent dans l'environnement du VPS (en jours, 0 = tout garder), puis `docker compose up -d db-backup`. Avec les images des cartes (`territory.territory_map`), chaque sauvegarde pèse environ 250 Mo : la rotation par défaut en garde 24 (7 + 5 + 12), soit environ 6 Go sur les 15 Go d'un compte Google gratuit. Elle supprime définitivement, sans passer par la corbeille du Drive : la corbeille compte dans le quota et y garderait chaque fichier 30 jours de plus. Tout autre stockage géré par rclone (S3, Backblaze B2, SFTP…) marche aussi : seuls `rclone config` et `BACKUP_REMOTE` changent.
 
 Le test `Backup BDD` de la CI fait une sauvegarde puis une restauration complètes (procédure ci-dessous) à chaque modification de `config/backup` ou de `docker-compose.yml`.
 

@@ -54,6 +54,7 @@ services:
       # Facultatifs, valeurs par défaut dans config/backup/db-backup.sh
       BACKUP_TIME: ${BACKUP_TIME:-}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-}
+      BACKUP_WEEKLY_RETENTION_DAYS: ${BACKUP_WEEKLY_RETENTION_DAYS:-}
       BACKUP_MONTHLY_RETENTION_DAYS: ${BACKUP_MONTHLY_RETENTION_DAYS:-}
     volumes:
       # Hors de config/ : ce dossier est supprimé puis recopié à chaque déploiement

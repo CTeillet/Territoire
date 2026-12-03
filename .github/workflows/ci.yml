@@ -153,7 +153,7 @@ jobs:
 
       - name: Prepare Remote, Key and Old Backups
         run: |
-          mkdir -p rclone restauration backups/daily
+          mkdir -p rclone restauration backups/daily backups/weekly
           printf '[ci]\ntype = local\n' > rclone/rclone.conf
           docker compose run --rm -T --no-deps -v "$PWD/restauration:/restauration" db-backup age-keygen -o /restauration/cle.txt
           # Via un fichier : la sortie de "docker compose run" contient aussi la progression du build (pull_policy: build)
@@ -164,6 +164,9 @@ jobs:
           # Rotation : l'ancienne sauvegarde doit disparaître, le reste être conservé
           touch -d '40 days ago' backups/daily/territoire_2000-01-01T0200Z.dump.age backups/daily/autre-fichier.txt
           touch -d '2 days ago' backups/daily/territoire_recente.dump.age
+          # Durée propre à chaque dossier : 20 jours, trop vieux pour daily/ mais pas pour weekly/
+          touch -d '40 days ago' backups/weekly/territoire_2000-W01.dump.age
+          touch -d '20 days ago' backups/weekly/territoire_recente.dump.age
 
       - name: Run Backup
         run: |
@@ -172,7 +175,10 @@ jobs:
           test ! -e backups/daily/territoire_2000-01-01T0200Z.dump.age
           test -e backups/daily/autre-fichier.txt
           test -e backups/daily/territoire_recente.dump.age
+          test ! -e backups/weekly/territoire_2000-W01.dump.age
+          test -e backups/weekly/territoire_recente.dump.age
           ls backups/daily/territoire_"$(date -u +%Y-%m-%d)"T*.dump.age
+          test -s backups/weekly/territoire_"$(date -u +%G-W%V)".dump.age
           test -s backups/monthly/territoire_"$(date -u +%Y-%m)".dump.age
 
       - name: Restore as Documented and Compare

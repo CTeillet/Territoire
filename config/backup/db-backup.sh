@@ -11,10 +11,13 @@
 # Stockage : BACKUP_REMOTE, chemin rclone (ex. gdrive:territoire-backups) dont le remote est défini dans RCLONE_CONFIG.
 # Chiffrement : BACKUP_AGE_RECIPIENT, clé publique age (age1...) ; la clé privée reste hors du serveur, sauf pour restaurer.
 # Supervision (facultative) : BACKUP_HEALTHCHECK_URL, appelée après chaque sauvegarde planifiée (suffixe /fail en cas d'échec).
+# Rotation (en jours, 0 = tout garder) : BACKUP_RETENTION_DAYS (daily/), BACKUP_WEEKLY_RETENTION_DAYS (weekly/),
+# BACKUP_MONTHLY_RETENTION_DAYS (monthly/).
 set -euo pipefail
 
 BACKUP_TIME="${BACKUP_TIME:-02:00}"
-BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
+BACKUP_WEEKLY_RETENTION_DAYS="${BACKUP_WEEKLY_RETENTION_DAYS:-35}"
 BACKUP_MONTHLY_RETENTION_DAYS="${BACKUP_MONTHLY_RETENTION_DAYS:-365}"
 
 log() {
@@ -36,10 +39,20 @@ require_all() {
 	require BACKUP_REMOTE BACKUP_AGE_RECIPIENT PGHOST PGUSER PGPASSWORD PGDATABASE
 }
 
+# Supprime les sauvegardes de <dossier> plus vieilles que <jours> (0 = aucune suppression). Suppression définitive :
+# la corbeille de Google Drive compte dans le quota et y garderait chaque fichier supprimé 30 jours de plus.
+rotate() {
+	local folder="$1" days="$2"
+	[ "$days" -gt 0 ] || return 0
+	rclone delete --drive-use-trash=false --min-age "${days}d" --include "territoire_*.dump.age" "$BACKUP_REMOTE/$folder"
+}
+
 backup() {
 	require_all
-	local stamp month
+	local stamp week month
 	stamp=$(date -u +%Y-%m-%dT%H%MZ)
+	# Semaine ISO (du lundi au dimanche), ex. 2026-W49
+	week=$(date -u +%G-W%V)
 	month=$(date -u +%Y-%m)
 	tmp=$(mktemp -d)
 	trap 'rm -rf "$tmp"' EXIT
@@ -52,16 +65,14 @@ backup() {
 
 	log "Envoi vers $BACKUP_REMOTE ($(du -h "$tmp/territoire.dump.age" | cut -f1))"
 	rclone copyto "$tmp/territoire.dump.age" "$BACKUP_REMOTE/daily/territoire_$stamp.dump.age"
-	# La première sauvegarde réussie de chaque mois est aussi conservée comme mensuelle
+	# La première sauvegarde réussie de chaque semaine et de chaque mois est aussi conservée comme hebdomadaire et mensuelle
+	rclone copyto --ignore-existing "$tmp/territoire.dump.age" "$BACKUP_REMOTE/weekly/territoire_$week.dump.age"
 	rclone copyto --ignore-existing "$tmp/territoire.dump.age" "$BACKUP_REMOTE/monthly/territoire_$month.dump.age"
 
-	# Rotation, seulement une fois la nouvelle sauvegarde envoyée (0 = aucune suppression)
-	if [ "$BACKUP_RETENTION_DAYS" -gt 0 ]; then
-		rclone delete --min-age "${BACKUP_RETENTION_DAYS}d" --include "territoire_*.dump.age" "$BACKUP_REMOTE/daily"
-	fi
-	if [ "$BACKUP_MONTHLY_RETENTION_DAYS" -gt 0 ]; then
-		rclone delete --min-age "${BACKUP_MONTHLY_RETENTION_DAYS}d" --include "territoire_*.dump.age" "$BACKUP_REMOTE/monthly"
-	fi
+	# Rotation, seulement une fois la nouvelle sauvegarde envoyée
+	rotate daily "$BACKUP_RETENTION_DAYS"
+	rotate weekly "$BACKUP_WEEKLY_RETENTION_DAYS"
+	rotate monthly "$BACKUP_MONTHLY_RETENTION_DAYS"
 	log "Sauvegarde terminée : daily/territoire_$stamp.dump.age"
 }
 
