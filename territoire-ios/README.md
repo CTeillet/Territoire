@@ -201,6 +201,9 @@ utilisable jusqu'à l'expiration de sa version TestFlight.
    son empreinte SHA-256, le journal de compilation et ce mode d'emploi.
 
 Les modifications de ce dossier déclenchent une compilation sur un runner macOS.
+Elle se fait avec Xcode 27 (image `xcode-27` de GitHub) : à partir d'avril 2027,
+App Store Connect refuse les versions compilées avec un SDK plus ancien que
+iOS 27 (avertissement ITMS-90725).
 Le workflow utilise uniquement des permissions de lecture. L'IPA non signé ne
 demande aucun certificat, secret Apple ou clé de signature ; seul l'envoi TestFlight,
 sur master, utilise les secrets décrits plus haut.

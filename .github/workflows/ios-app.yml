@@ -26,8 +26,10 @@ concurrency:
 jobs:
   build:
     name: Tests Swift et IPA iPhone non signé
-    # Xcode 26 (default on this image) is required by App Store Connect: the tested build is the uploaded one.
-    runs-on: macos-26
+    # Xcode 27 (iOS 27 SDK): from April 2027, App Store Connect refuses builds made with an older SDK
+    # (ITMS-90725). The macos-26 image stops at Xcode 26. Both jobs use the same image: the tested build
+    # is the uploaded one.
+    runs-on: xcode-27
     timeout-minutes: 20
     defaults:
       run:
@@ -95,7 +97,8 @@ jobs:
     needs: build
     # Only master, and only once the Apple account is set up (variables and secrets in the README).
     if: github.ref == 'refs/heads/master' && vars.APPLE_TEAM_ID != ''
-    runs-on: macos-26
+    # Same image as the build job (Xcode 27).
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults:
       run:
