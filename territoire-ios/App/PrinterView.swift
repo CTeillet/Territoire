@@ -16,7 +16,7 @@ struct PrinterView: View {
                         .font(.callout).foregroundStyle(.secondary)
                     #if targetEnvironment(simulator)
                     Text("Simulateur : l'accès Bluetooth MFi ne peut être testé que sur un véritable iPhone.")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.warning)
                     #endif
                 }
                 Section("État") {
@@ -44,7 +44,7 @@ struct PrinterView: View {
                             .font(.caption).textSelection(.enabled)
                         if !item.isP710BT {
                             Text("Ce test n'envoie des commandes qu'à une PT-P710BT identifiée par son nom ou son modèle.")
-                                .font(.caption).foregroundStyle(.orange)
+                                .font(.caption).foregroundStyle(Color.warning)
                         }
                     }
                     if model.availableProtocols.count > 1 {
@@ -55,7 +55,7 @@ struct PrinterView: View {
                         Text("Protocole utilisable : \(name)").font(.caption).textSelection(.enabled)
                     } else if model.selectedAccessory != nil {
                         Text("Aucun protocole commun visible. La connexion MFi n'est pas encore validée.")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.warning)
                     }
                 }
                 Section("Connexion") {
@@ -68,7 +68,7 @@ struct PrinterView: View {
                     Text(model.message).textSelection(.enabled)
                     if model.printOutcomeUnknown {
                         Text("Une étiquette a peut-être déjà été imprimée : vérifiez la sortie de l'imprimante avant de réessayer, ici ou dans TMS. Rien n'est renvoyé automatiquement.")
-                            .font(.callout).foregroundStyle(.orange)
+                            .font(.callout).foregroundStyle(Color.warning)
                     }
                     if let status = model.lastStatus {
                         Text("Dernier état reçu : \(status.summary)").font(.caption).textSelection(.enabled)
@@ -122,9 +122,25 @@ struct PrinterView: View {
         }
     }
 
+    /// Step of the connection: green tick once reached. The text keeps the label colour (green text on white is
+    /// only 2.2:1).
     private func milestone(_ text: String, reached: Bool) -> some View {
-        Label(text, systemImage: reached ? "checkmark.circle.fill" : "circle")
-            .foregroundStyle(reached ? Color.green : Color.secondary)
-            .font(.callout)
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: reached ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(reached ? Color.green : Color.secondary)
+        }
+        .font(.callout)
     }
+}
+
+private extension Color {
+    /// Warnings: the system orange in dark mode (8.3:1), a darker orange in light mode, where the system one is only
+    /// 2.2:1 on white (#C93400: 5.3:1).
+    static let warning = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? .systemOrange
+            : UIColor(red: 201 / 255, green: 52 / 255, blue: 0, alpha: 1)
+    })
 }

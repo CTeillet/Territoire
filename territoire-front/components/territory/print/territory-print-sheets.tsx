@@ -27,7 +27,7 @@ export function TerritoryPrintSheets({
       key={sheetIndex}
       aria-label={`Feuille ${sheetIndex + 1}`}
       className={cn(
-        "grid aspect-[297/210] w-full grid-cols-2 grid-rows-2 bg-white",
+        "grid aspect-[297/210] w-full grid-cols-2 grid-rows-2 paper bg-background",
         "print:aspect-auto print:h-[209mm] print:w-[297mm] print:break-after-page print:last:break-after-auto",
         className
       )}

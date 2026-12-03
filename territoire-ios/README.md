@@ -64,6 +64,10 @@ fichier LBX pour Brother Design&Print 2 : seule l'app imprime directement. Les l
   (bouton retour vers la page précédente, recherche) et une barre d'onglets en bas
   (Accueil, Territoires, Personnes, Demandes, Plus). Déployer le site avant l'app : une
   page qui ne prévoit pas les zones sûres reste tenue à l'écart par WebKit.
+- Depuis la version 2.5, l'app suit le réglage Clair / Sombre de l'iPhone : TMS
+  (`prefers-color-scheme`), la barre d'état et l'écran Imprimante. Les plans des
+  cartes restent clairs. Déployer le site avant l'app, sinon la page reste claire
+  sous une barre d'état sombre.
 - Les itinéraires (Google Maps, Plans, Waze) et les autres sites s'ouvrent dans leur
   app ou dans Safari. Les liens vers une autre app que Téléphone, Messages, Mail ou
   Plans sont ignorés.

@@ -111,7 +111,15 @@ export function AppSidebar() {
               alt="Logo de l'application"
               width={100}
               height={100}
-              className="w-28 h-auto block mx-auto"
+              className="w-28 h-auto block mx-auto dark:hidden"
+            />
+            {/* Mode sombre : même logo, lettres claires (le bleu nuit ne se lit pas sur fond sombre) */}
+            <Image
+              src="/images/logo-complet-sombre.svg"
+              alt="Logo de l'application"
+              width={100}
+              height={100}
+              className="w-28 h-auto hidden mx-auto dark:block"
             />
           </SidebarGroupLabel>
           <SidebarGroupContent className="mt-12">

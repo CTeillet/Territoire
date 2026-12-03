@@ -502,7 +502,10 @@ function MobileRows({
         {showOptions && (
           <div id={optionsId} className="flex flex-wrap gap-2 px-3 pb-3">
             {headers.map((header) => (
-              <div key={header.id} className="rounded-md border bg-white pl-3">
+              <div
+                key={header.id}
+                className="rounded-md border bg-background pl-3"
+              >
                 {flexRender(
                   header.column.columnDef.header,
                   header.getContext()
@@ -523,7 +526,7 @@ function MobileRows({
           return (
             <div
               key={row.id}
-              className="rounded-lg border bg-white p-3 text-foreground shadow-sm"
+              className="rounded-lg border bg-card p-3 text-foreground shadow-sm"
             >
               {title && (
                 <h3 className="mb-2 font-semibold text-foreground">

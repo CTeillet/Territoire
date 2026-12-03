@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import React from "react";
@@ -25,6 +25,12 @@ export const metadata: Metadata = {
   icons: ["/images/logo.svg"],
   manifest: "/manifest.json", // Ajout du fichier manifest
   referrer: "strict-origin-when-cross-origin",
+};
+
+// Mode sombre selon le réglage du système (cf. globals.css) : annoncé avant le CSS, le navigateur peint déjà un fond
+// sombre au chargement, sans éclair blanc.
+export const viewport: Viewport = {
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({

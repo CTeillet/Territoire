@@ -124,7 +124,7 @@ export default function TerritoryRequestsPage() {
           <div className="flex items-center gap-2">
             <Checkbox
               id="with-history"
-              className="bg-white"
+              className="bg-background"
               checked={withHistory}
               onCheckedChange={(checked) => setWithHistory(Boolean(checked))}
             />

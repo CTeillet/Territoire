@@ -9,7 +9,7 @@ export function ParameterGroup({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm md:p-6">
+    <section className="rounded-2xl border bg-card p-4 shadow-sm md:p-6">
       <h2 className="mb-4 text-xl font-bold">{title}</h2>
       <div className="divide-y *:py-5 *:first:pt-0 *:last:pb-0">{children}</div>
     </section>

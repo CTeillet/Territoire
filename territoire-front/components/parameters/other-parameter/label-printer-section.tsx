@@ -237,7 +237,7 @@ export function LabelPrinterSection({
         <p className="text-sm text-muted-foreground">Aperçu (ruban de 12 mm)</p>
         {/* Le ruban et ses marges non imprimées autour de l'étiquette, à l'échelle */}
         <div
-          className="inline-block rounded-sm border bg-white"
+          className="paper inline-block rounded-sm border bg-background"
           style={{
             paddingBlock: `calc(4.5rem * ${(PREVIEW_TAPE_HEIGHT - PREVIEW_HEIGHT) / 2 / PREVIEW_HEIGHT})`,
           }}

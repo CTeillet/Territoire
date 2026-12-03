@@ -69,7 +69,7 @@ export default function DataTab() {
       )}
 
       {canManageSettings(role) && (
-        <details className="rounded-2xl border bg-white p-4 shadow-sm md:p-6">
+        <details className="rounded-2xl border bg-card p-4 shadow-sm md:p-6">
           <summary className="cursor-pointer text-xl font-bold">
             Outils avancés
           </summary>
