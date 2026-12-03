@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -159,19 +160,31 @@ export function CreateCampaignDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // Fermée sans enregistrer (modifications abandonnées) : rouverte, elle repart de zéro
+        if (!next) {
+          resetForm();
+          setSelectedPreviousCampaign(null);
+        }
+        setOpen(next);
+      }}
+      hasUnsavedChanges={
+        Object.values(formData).some(Boolean) ||
+        selectedPreviousCampaign !== null
+      }
+    >
       <DialogTrigger asChild>
         <Button>
           <Plus aria-hidden="true" />
           Nouvelle campagne
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] p-6">
-        <DialogHeader className="pb-6">
-          <DialogTitle className="text-2xl font-bold">
-            Créer une nouvelle campagne
-          </DialogTitle>
-          <DialogDescription className="mt-2 text-base">
+      <DialogContent className="md:max-w-[550px]">
+        <DialogHeader>
+          <DialogTitle>Créer une nouvelle campagne</DialogTitle>
+          <DialogDescription>
             Créez une nouvelle campagne d&apos;invitation pour gérer les
             assignations de territoires
           </DialogDescription>
@@ -276,20 +289,13 @@ export function CreateCampaignDialog({
             />
           </div>
 
-          <DialogFooter className="pt-6 gap-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-              className="px-5 py-2.5 text-base font-medium h-auto"
-            >
-              Annuler
-            </Button>
-            <Button
-              type="submit"
-              disabled={loading}
-              className="px-5 py-2.5 text-base font-medium h-auto"
-            >
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Annuler
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={loading}>
               {loading ? "Création en cours..." : "Créer la campagne"}
             </Button>
           </DialogFooter>

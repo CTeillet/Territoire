@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,20 +78,21 @@ export default function ChangePasswordDialog({
   };
 
   return (
-    <AlertDialog
+    <Dialog
       open={open}
       onOpenChange={(value) => {
         if (!value) reset();
         onOpenChange(value);
       }}
+      hasUnsavedChanges={!!(current || next || confirm)}
     >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Changer mon mot de passe</AlertDialogTitle>
-          <AlertDialogDescription>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Changer mon mot de passe</DialogTitle>
+          <DialogDescription>
             Vous serez déconnecté de tous vos appareils.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
+          </DialogDescription>
+        </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1">
             <Label htmlFor="current-password">Mot de passe actuel</Label>
@@ -124,14 +125,18 @@ export default function ChangePasswordDialog({
             />
             {error && <p className="text-sm text-destructive">{error}</p>}
           </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel type="button">Annuler</AlertDialogCancel>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Annuler
+              </Button>
+            </DialogClose>
             <Button type="submit" disabled={!canSubmit}>
               Modifier
             </Button>
-          </AlertDialogFooter>
+          </DialogFooter>
         </form>
-      </AlertDialogContent>
-    </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 }

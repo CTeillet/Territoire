@@ -121,7 +121,7 @@ export function AddressSearch({
         shouldFilter={false}
         // Nom du champ (cmdk le relie à son input)
         label="Rechercher une adresse"
-        className="relative h-auto overflow-visible rounded-md border bg-white"
+        className="relative h-auto overflow-visible rounded-md border bg-background"
       >
         <CommandInput
           value={query}
@@ -143,7 +143,7 @@ export function AddressSearch({
           </button>
         )}
         {showList && (
-          <CommandList className="absolute top-full right-0 left-0 z-[1000] mt-1 rounded-md border bg-white shadow-lg">
+          <CommandList className="absolute top-full right-0 left-0 z-[1000] mt-1 rounded-md border bg-popover text-popover-foreground shadow-lg">
             {!current ? (
               <p className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
                 <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -178,7 +178,7 @@ export function AddressSearch({
 
       {selection && located && (
         <div
-          className="rounded-md border bg-white p-3 text-sm"
+          className="rounded-md border bg-background p-3 text-sm"
           aria-live="polite"
           data-testid="address-result"
         >

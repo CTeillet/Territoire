@@ -128,7 +128,7 @@ const TerritoryMap: React.FC<TerritoryCollectionProps> = ({
       <Button
         variant="outline"
         size="icon"
-        className="absolute top-3 right-3 z-10 bg-white shadow-md"
+        className="absolute top-3 right-3 z-10 bg-background shadow-md"
         onClick={toggleExpand}
         title={isExpanded ? "Réduire la carte" : "Agrandir la carte"}
       >

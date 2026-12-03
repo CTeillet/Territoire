@@ -51,6 +51,23 @@ fichier LBX pour Brother Design&Print 2 : seule l'app imprime directement. Les l
 ## Ce que l'app fait du site
 
 - Les pages de TMS restent dans l'app ; retour arrière par glissement depuis le bord.
+- Depuis la version 2.4, tirer la page vers le bas la recharge, comme une liste d'iPhone. La roue
+  apparaît juste sous la barre d'état et tourne jusqu'à la fin du chargement ; un échec affiche l'écran
+  « TMS est injoignable ». Sur une carte, le glissement déplace la carte (Leaflet le garde pour elle).
+- Depuis la version 2.4, un appui long sur un lien vers une page de TMS n'ouvre ni aperçu ni menu et ne
+  sélectionne pas son texte, comme une ligne d'une app native. Les liens qui sortent de TMS (itinéraires,
+  téléphone, e-mail) et les images gardent leur menu. L'app ajoute pour cela une feuille de style aux pages
+  (`-webkit-touch-callout: none` sur les liens internes, Core/WebPolicy.swift) : WebKit ne permet pas de
+  retirer ce menu depuis Swift sans retirer aussi celui des images.
+- Depuis la version 2.3, la page occupe tout l'écran, sous la barre d'état et le trait
+  d'accueil, comme une app native. Sur téléphone, TMS y place une barre de navigation
+  (bouton retour vers la page précédente, recherche) et une barre d'onglets en bas
+  (Accueil, Territoires, Personnes, Demandes, Plus). Déployer le site avant l'app : une
+  page qui ne prévoit pas les zones sûres reste tenue à l'écart par WebKit.
+- Depuis la version 2.5, l'app suit le réglage Clair / Sombre de l'iPhone : TMS
+  (`prefers-color-scheme`), la barre d'état et l'écran Imprimante. Les plans des
+  cartes restent clairs. Déployer le site avant l'app, sinon la page reste claire
+  sous une barre d'état sombre.
 - Les itinéraires (Google Maps, Plans, Waze) et les autres sites s'ouvrent dans leur
   app ou dans Safari. Les liens vers une autre app que Téléphone, Messages, Mail ou
   Plans sont ignorés.
@@ -184,6 +201,9 @@ utilisable jusqu'à l'expiration de sa version TestFlight.
    son empreinte SHA-256, le journal de compilation et ce mode d'emploi.
 
 Les modifications de ce dossier déclenchent une compilation sur un runner macOS.
+Elle se fait avec Xcode 27 (image `xcode-27` de GitHub) : à partir d'avril 2027,
+App Store Connect refuse les versions compilées avec un SDK plus ancien que
+iOS 27 (avertissement ITMS-90725).
 Le workflow utilise uniquement des permissions de lecture. L'IPA non signé ne
 demande aucun certificat, secret Apple ou clé de signature ; seul l'envoi TestFlight,
 sur master, utilise les secrets décrits plus haut.
@@ -296,7 +316,8 @@ Les tests du dossier Core ne simulent pas un succès matériel. Ils contrôlent 
 découpage des trames reçues, les erreurs et médias, l'orientation des points et le
 décodage indépendant du flux raster complet. Ils vérifient aussi la politique de
 navigation de la vue web (pages TMS gardées, liens externes, contenus générés,
-liens bloqués) et les noms des fichiers téléchargés.
+liens bloqués), les liens qui perdent leur menu d'appui long et les noms des
+fichiers téléchargés.
 
 Sur un Mac équipé de Xcode et XcodeGen :
 
@@ -312,7 +333,8 @@ et dates invalides et l'historique contre les doublons. Les tests frontend
 contrôlent la date du backend, l'impression par le pont simulé, les réglages dans
 l'app, la carte après attribution et le fichier LBX dans Safari.
 La compilation ne remplace ni l'essai matériel, ni celui du site dans l'app :
-connexion, carte et position, imports et exports de fichiers, liens d'itinéraire.
+connexion, carte et position, imports et exports de fichiers, liens d'itinéraire,
+tirer pour actualiser et appui long sur les liens et les images.
 
 ## Références
 

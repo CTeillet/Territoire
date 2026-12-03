@@ -30,6 +30,7 @@ import {
   jsonResponse,
   mockApi,
   renderWithStore,
+  stubNavigationHistory,
   TEST_CITY,
 } from "../test-utils";
 import {
@@ -45,8 +46,10 @@ import {
 } from "../mocks/ios";
 
 const push = vi.fn();
+const replace = vi.fn();
+const back = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace, back }),
   useParams: () => ({ id: "t1" }),
 }));
 vi.mock("next/dynamic", () => import("../mocks/leaflet-dynamic"));
@@ -280,6 +283,8 @@ describe("En-tête d'un territoire", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     push.mockClear();
+    replace.mockClear();
+    back.mockClear();
   });
 
   it("affiche les informations du territoire", () => {
@@ -373,7 +378,25 @@ describe("En-tête d'un territoire", () => {
       })
     );
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/territoires"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/territoires"));
+  });
+
+  it("après la suppression, revient à la page d'où l'on venait (une personne)", async () => {
+    const history = stubNavigationHistory(["/personnes/p1", "/territoires/t1"]);
+    renderHeader();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Supprimer le territoire" })
+    );
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Supprimer",
+      })
+    );
+
+    await waitFor(() => expect(back).toHaveBeenCalledTimes(1));
+    expect(replace).not.toHaveBeenCalled();
+    history.restore();
   });
 
   it("reste sur la page si la suppression échoue", async () => {
@@ -396,7 +419,8 @@ describe("En-tête d'un territoire", () => {
         method: "DELETE",
       })
     );
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
   });
 
   it("n'autorise pas la modification à un simple utilisateur", () => {

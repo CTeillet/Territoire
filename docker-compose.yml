@@ -126,7 +126,7 @@ services:
 
   grafana:
     <<: *observabilite
-    image: grafana/grafana:13.3.0
+    image: grafana/grafana:13.3.2
     ports:
       - "127.0.0.1:4000:3000"
     volumes:
@@ -168,7 +168,7 @@ services:
 
   loki:
     <<: *observabilite
-    image: grafana/loki:3.7.9
+    image: grafana/loki:3.7.11
     # Pas de port publié (accès via Grafana)
     command: -config.file=/etc/loki-config.yaml
     volumes:

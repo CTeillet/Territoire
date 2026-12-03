@@ -109,7 +109,7 @@ const UserTable = ({ users, loading, onUpdateRole, ...actions }: Props) => {
         {sortedUsers.map((user) => (
           <li
             key={user.id}
-            className="space-y-3 rounded-lg border bg-white p-4 shadow-sm"
+            className="space-y-3 rounded-lg border bg-card p-4 shadow-sm"
           >
             <div className="min-w-0">
               <p className="font-medium">{user.username}</p>

@@ -31,7 +31,7 @@ const CustomTooltip = ({
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
-      <div className="bg-white p-2 border rounded shadow-sm">
+      <div className="bg-popover p-2 text-popover-foreground border rounded shadow-sm">
         <p className="font-semibold">{data.cityName}</p>
         <p>Territoires: {data.territoryCount}</p>
         <p>Pourcentage: {data.percentage.toFixed(2)}%</p>

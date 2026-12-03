@@ -23,6 +23,10 @@ final class TMSWebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUID
     private var failedURL: URL?
     private var downloads: [ObjectIdentifier: URL] = [:]
     private weak var popup: UIViewController?
+    private let refreshControl = UIRefreshControl()
+    private let refreshIndicator = UIActivityIndicatorView(style: .medium)
+    private var refreshNavigation: WKNavigation?
+    private var pullObservation: NSKeyValueObservation?
 
     private static let downloadsFolder = FileManager.default.temporaryDirectory
         .appendingPathComponent("Telechargements", isDirectory: true)
@@ -44,17 +48,96 @@ final class TMSWebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUID
         super.init()
         // The page prints through window.webkit.messageHandlers.tmsPrinter; absent in Safari.
         contentController.addScriptMessageHandler(self, contentWorld: .page, name: PrinterBridgeCommand.handlerName)
+        // A long press on a link to a TMS page shows no preview nor menu; images and other links keep theirs.
+        contentController.addUserScript(WKUserScript(
+            source: Self.styleScript(WebPolicy.linkCalloutStyleSheet(base: url)),
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         // Files shared during a previous launch are no longer needed.
         try? FileManager.default.removeItem(at: Self.downloadsFolder)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        installPullToRefresh()
         webView.load(URLRequest(url: baseURL))
     }
 
     func retry() {
         failure = nil
         webView.load(URLRequest(url: failedURL ?? webView.url ?? baseURL))
+    }
+
+    /// Adds the style sheet to the page, from the app's script world. React 19 skips unknown tags of <head> when it
+    /// hydrates, and the element stays across the site's client-side navigations.
+    private static func styleScript(_ css: String) -> String {
+        let literal = (try? JSONSerialization.data(withJSONObject: css, options: .fragmentsAllowed))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        return """
+            (() => {
+              const style = document.createElement("style");
+              style.textContent = \(literal);
+              (document.head || document.documentElement).appendChild(style);
+            })();
+            """
+    }
+
+    // MARK: Pull to refresh
+
+    /// Pulling the page down reloads it, as in a native list. UIRefreshControl provides the gesture, its threshold and
+    /// haptic feedback, and keeps the page lowered until the reload ends; its own spinner is made transparent. The page
+    /// goes under the status bar (viewport-fit=cover), for which WebKit sets the scroll view's
+    /// contentInsetAdjustmentBehavior to .never: UIKit would then draw its spinner from the top of the screen, under the
+    /// Dynamic Island. The app's spinner sits just below the status bar, over the top of the page.
+    private func installPullToRefresh() {
+        let scrollView = webView.scrollView
+        refreshControl.tintColor = .clear
+        refreshControl.addTarget(self, action: #selector(pulledToRefresh), for: .valueChanged)
+        scrollView.refreshControl = refreshControl
+        // A page shorter than the screen can be pulled as well.
+        scrollView.alwaysBounceVertical = true
+
+        refreshIndicator.translatesAutoresizingMaskIntoConstraints = false
+        refreshIndicator.hidesWhenStopped = false
+        refreshIndicator.isUserInteractionEnabled = false
+        refreshIndicator.alpha = 0
+        webView.addSubview(refreshIndicator)
+        NSLayoutConstraint.activate([
+            refreshIndicator.centerXAnchor.constraint(equalTo: webView.centerXAnchor),
+            refreshIndicator.centerYAnchor.constraint(equalTo: webView.safeAreaLayoutGuide.topAnchor, constant: 28),
+        ])
+        // UIKit scrolls on the main thread.
+        pullObservation = scrollView.observe(\.contentOffset) { [weak self] _, _ in
+            MainActor.assumeIsolated { () -> Void in self?.showPullProgress() }
+        }
+    }
+
+    /// The spinner appears as the page is pulled down, like the ticks of the system one.
+    private func showPullProgress() {
+        guard !refreshControl.isRefreshing else { return }
+        let scrollView = webView.scrollView
+        let pulled = -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+        let alpha = min(max((pulled - 16) / 64, 0), 1)
+        if refreshIndicator.alpha != alpha { refreshIndicator.alpha = alpha }
+    }
+
+    @objc private func pulledToRefresh() {
+        refreshIndicator.alpha = 1
+        refreshIndicator.startAnimating()
+        // No page yet (the first load failed): start from the home page.
+        refreshNavigation = webView.url == nil ? webView.load(URLRequest(url: baseURL)) : webView.reload()
+        if refreshNavigation == nil { endRefreshing() }
+    }
+
+    /// At the end of the reload, loaded or failed.
+    private func endRefreshing(after navigation: WKNavigation?) {
+        if navigation === refreshNavigation { endRefreshing() }
+    }
+
+    private func endRefreshing() {
+        refreshNavigation = nil
+        guard refreshControl.isRefreshing else { return }
+        refreshIndicator.stopAnimating()
+        refreshIndicator.alpha = 0
+        refreshControl.endRefreshing()
     }
 
     // MARK: Navigation
@@ -110,13 +193,16 @@ final class TMSWebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUID
         hasLoaded = true
         failure = nil
         failedURL = nil
+        endRefreshing(after: navigation)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if webView === self.webView { endRefreshing(after: navigation) }
         showFailure(error, in: webView)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if webView === self.webView { endRefreshing(after: navigation) }
         showFailure(error, in: webView)
     }
 
@@ -136,6 +222,7 @@ final class TMSWebModel: NSObject, ObservableObject, WKNavigationDelegate, WKUID
             closePopup()
             return
         }
+        endRefreshing()
         if webView.url == nil { webView.load(URLRequest(url: baseURL)) } else { webView.reload() }
     }
 
@@ -299,8 +386,10 @@ struct TMSRootView: View {
 
     var body: some View {
         TMSWebView(webView: web.webView)
-            // WebKit already keeps the focused field above the keyboard.
-            .ignoresSafeArea(.keyboard)
+            // Edge to edge, like a native app: the page goes under the status bar and the home indicator. Its
+            // viewport-fit=cover lets it place its bars with env(safe-area-inset-*); a page without it is still kept
+            // clear of them by WebKit. WebKit also keeps the focused field above the keyboard.
+            .ignoresSafeArea()
             .overlay {
                 if let failure = web.failure {
                     unreachable(failure)

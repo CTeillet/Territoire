@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import React from "react";
@@ -27,6 +27,12 @@ export const metadata: Metadata = {
   referrer: "strict-origin-when-cross-origin",
 };
 
+// Mode sombre selon le réglage du système (cf. globals.css) : annoncé avant le CSS, le navigateur peint déjà un fond
+// sombre au chargement, sans éclair blanc.
+export const viewport: Viewport = {
+  colorScheme: "light dark",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -39,7 +45,12 @@ export default function RootLayout({
       >
         <ReduxProvider>
           {children}
-          <Toaster position="bottom-center" />
+          {/* Au-dessus de la barre d'onglets du téléphone et du trait d'accueil de l'iPhone */}
+          <Toaster
+            position="bottom-center"
+            offset={{ bottom: "calc(var(--bottom-chrome) + 1.5rem)" }}
+            mobileOffset={{ bottom: "calc(var(--bottom-chrome) + 1rem)" }}
+          />
           <ServiceWorker />
         </ReduxProvider>
       </body>

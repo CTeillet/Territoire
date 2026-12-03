@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useLeavePage } from "@/hooks/use-back-navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, AppDispatch } from "@/store/store";
 import { fetchPersons, updatePerson } from "@/store/slices/person-slice";
@@ -24,6 +25,7 @@ const PersonDetail = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { isAuthenticated } = useAuth();
   const router = useRouter();
+  const leavePage = useLeavePage();
 
   // Toujours exécuter les hooks Redux avant tout conditionnement
   const persons = useSelector((state: RootState) => state.persons.persons);
@@ -116,7 +118,7 @@ const PersonDetail = () => {
   const handleDeleted = () => {
     setDeleted(true);
     toast.success("La personne a bien été supprimée.");
-    router.replace("/personnes");
+    leavePage("/personnes");
   };
 
   return (

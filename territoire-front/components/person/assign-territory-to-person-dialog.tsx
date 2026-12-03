@@ -8,6 +8,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -150,7 +151,7 @@ export function AssignTerritoryToPersonDialog({
           if (!next) reset();
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Attribuer un territoire à {fullName}</DialogTitle>
             <DialogDescription>
@@ -253,9 +254,9 @@ export function AssignTerritoryToPersonDialog({
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Annuler
-            </Button>
+            <DialogClose asChild>
+              <Button variant="outline">Annuler</Button>
+            </DialogClose>
             <Button onClick={assign} disabled={!selected || saving}>
               {saving ? "Attribution..." : "Attribuer"}
             </Button>

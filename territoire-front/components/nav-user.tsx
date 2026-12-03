@@ -12,34 +12,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ChevronsUpDown, KeyRound, LogOut } from "lucide-react";
 import ChangePasswordDialog from "@/components/change-password-dialog";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
-import { logout } from "@/store/slices/auth-slice";
-import { logoutRequest } from "@/utils/auth-fetch";
-import { useRouter } from "next/navigation";
+import { useAccountActions } from "@/hooks/use-account-actions";
 
 function NavUser() {
   const mounted = useIsClient();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const user = useSelector((state: RootState) => state.auth.user);
-  const dispatch = useDispatch();
-  const router = useRouter();
+  const { signOut, passwordChanged } = useAccountActions();
 
   // Attendre que le composant soit monté avant d'afficher quoi que ce soit
   if (!mounted || !user || !user.username || !user.email) return null;
-
-  const handleLogout = async () => {
-    // Révoque les jetons côté serveur et supprime le cookie de refresh HttpOnly
-    await logoutRequest();
-    dispatch(logout());
-    router.push("/login"); // Redirection après déconnexion
-  };
-
-  const handlePasswordChanged = () => {
-    // Les jetons ont été révoqués côté serveur : on nettoie la session locale
-    dispatch(logout());
-    router.push("/login");
-  };
 
   return (
     <>
@@ -71,7 +55,7 @@ function NavUser() {
           </DropdownMenuItem>
           <DropdownMenuItem
             className="flex items-center gap-2 cursor-pointer"
-            onClick={handleLogout}
+            onClick={signOut}
           >
             <LogOut className="size-4" />
             <span>Se déconnecter</span>
@@ -81,7 +65,7 @@ function NavUser() {
       <ChangePasswordDialog
         open={passwordOpen}
         onOpenChange={setPasswordOpen}
-        onChanged={handlePasswordChanged}
+        onChanged={passwordChanged}
       />
     </>
   );

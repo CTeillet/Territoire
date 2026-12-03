@@ -6,6 +6,7 @@ import { addMonths, format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -128,7 +129,15 @@ const EditAssignmentDatesDialog: React.FC<EditAssignmentDatesDialogProps> = ({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      hasUnsavedChanges={
+        assignmentDate !== assignment.assignmentDate ||
+        dueDate !== assignment.dueDate ||
+        returnDate !== assignment.returnDate
+      }
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Modifier les dates</DialogTitle>
@@ -190,9 +199,11 @@ const EditAssignmentDatesDialog: React.FC<EditAssignmentDatesDialogProps> = ({
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>
-            Annuler
-          </Button>
+          <DialogClose asChild>
+            <Button variant="outline" disabled={submitting}>
+              Annuler
+            </Button>
+          </DialogClose>
           <Button onClick={handleSave} disabled={!!error || submitting}>
             {submitting ? "Enregistrement..." : "Enregistrer"}
           </Button>

@@ -13,15 +13,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { RootState, useAppDispatch } from "@/store/store";
 import { addTerritory, fetchTerritories } from "@/store/slices/territory-slice";
 import { fetchCities } from "@/store/slices/city-slice";
@@ -86,21 +86,29 @@ const CreateTerritoryModal: React.FC = () => {
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger asChild>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // Fermée sans enregistrer (modifications abandonnées) : rouverte, elle repart de zéro
+        if (!next) form.reset();
+        setOpen(next);
+      }}
+      hasUnsavedChanges={form.formState.isDirty}
+    >
+      <DialogTrigger asChild>
         <Button>
           <Plus aria-hidden="true" />
           Créer un territoire
         </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Créer un territoire</AlertDialogTitle>
-          <AlertDialogDescription>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Créer un territoire</DialogTitle>
+          <DialogDescription>
             Remplissez les informations ci-dessous pour ajouter un nouveau
             territoire.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
+          </DialogDescription>
+        </DialogHeader>
 
         <Form {...form}>
           <form
@@ -155,16 +163,20 @@ const CreateTerritoryModal: React.FC = () => {
             />
 
             {/* Boutons */}
-            <AlertDialogFooter>
-              <AlertDialogCancel type="button">Annuler</AlertDialogCancel>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Annuler
+                </Button>
+              </DialogClose>
               <Button type="submit" disabled={isCreating}>
                 Valider
               </Button>
-            </AlertDialogFooter>
+            </DialogFooter>
           </form>
         </Form>
-      </AlertDialogContent>
-    </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 };
 
