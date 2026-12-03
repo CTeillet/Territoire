@@ -178,7 +178,7 @@ describe("Gestion des utilisateurs", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Ajouter un utilisateur" })
     );
-    const dialog = await screen.findByRole("alertdialog");
+    const dialog = await screen.findByRole("dialog");
     const password = within(dialog).getByLabelText(
       "Mot de passe"
     ) as HTMLInputElement;
@@ -215,7 +215,7 @@ describe("Gestion des utilisateurs", () => {
       password: sentPassword,
     });
     expect(await screen.findByText("chloe@exemple.fr")).toBeInTheDocument();
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("valide le formulaire de création", async () => {
@@ -225,7 +225,7 @@ describe("Gestion des utilisateurs", () => {
       await screen.findByRole("button", { name: "Ajouter un utilisateur" })
     );
     await userEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", {
+      within(await screen.findByRole("dialog")).getByRole("button", {
         name: "Créer",
       })
     );
@@ -248,7 +248,7 @@ describe("Gestion des utilisateurs", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Ajouter un utilisateur" })
     );
-    const dialog = await screen.findByRole("alertdialog");
+    const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Nom"), "Bob 2");
     await userEvent.type(
       within(dialog).getByLabelText("Email"),

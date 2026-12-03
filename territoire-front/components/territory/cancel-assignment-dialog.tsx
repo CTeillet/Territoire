@@ -1,11 +1,13 @@
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import React from "react";
 
 interface CancelAssignmentDialogProps {
@@ -20,25 +22,23 @@ const CancelAssignmentDialog: React.FC<CancelAssignmentDialogProps> = ({
   onConfirm,
 }) => {
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Confirmer l&apos;annulation</DialogTitle>
-        </DialogHeader>
-        <p>
-          Êtes-vous sûr de vouloir annuler l&apos;assignation de ce territoire
-          et le remettre disponible ?
-        </p>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button variant="destructive" onClick={onConfirm}>
+    <AlertDialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Confirmer l&apos;annulation</AlertDialogTitle>
+          <AlertDialogDescription>
+            Êtes-vous sûr de vouloir annuler l&apos;assignation de ce territoire
+            et le remettre disponible ?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Annuler</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>
             Confirmer
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 };
 

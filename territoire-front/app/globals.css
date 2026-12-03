@@ -239,7 +239,8 @@
       [data-slot="select-trigger"],
       [data-slot="checkbox"],
       [data-slot="radio-group-item"],
-      [data-slot="sidebar-trigger"]
+      [data-slot="sidebar-trigger"],
+      [data-slot="dialog-close"]
     ) {
       position: relative;
       -webkit-user-select: none;
@@ -251,7 +252,8 @@
       [data-slot="select-trigger"],
       [data-slot="checkbox"],
       [data-slot="radio-group-item"],
-      [data-slot="sidebar-trigger"]
+      [data-slot="sidebar-trigger"],
+      [data-slot="dialog-close"]
     )::after {
       content: "";
       position: absolute;

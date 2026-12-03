@@ -175,7 +175,11 @@ export function ReminderDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      hasUnsavedChanges={customMessage !== null}
+    >
       <DialogTrigger asChild>
         <Button
           className={cn(

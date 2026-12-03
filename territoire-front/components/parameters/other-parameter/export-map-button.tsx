@@ -6,7 +6,9 @@ import { FileDown, Loader2, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils"; // si tu as ce helper, sinon retire-le
 import {
   Dialog,
+  DialogClose,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -125,7 +127,7 @@ export const ExportTerritoriesMapButton: React.FC<Props> = ({
               <Settings2 className="h-4 w-4" /> Options
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[520px]">
+          <DialogContent className="md:max-w-[520px]">
             <DialogHeader>
               <DialogTitle>Options d’export</DialogTitle>
             </DialogHeader>
@@ -206,17 +208,17 @@ export const ExportTerritoriesMapButton: React.FC<Props> = ({
               )}
             </div>
 
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setOpen(false)}>
-                Annuler
-              </Button>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline">Annuler</Button>
+              </DialogClose>
               <Button onClick={downloadPng} disabled={loading}>
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                 ) : null}
                 Lancer l’export
               </Button>
-            </div>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>

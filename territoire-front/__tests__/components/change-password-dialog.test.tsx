@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ChangePasswordDialog from "@/components/change-password-dialog";
 import * as authFetchModule from "@/utils/auth-fetch";
@@ -130,13 +130,31 @@ describe("ChangePasswordDialog", () => {
     expect(toast.error).toHaveBeenCalledWith("Erreur réseau");
   });
 
-  it("vide le formulaire à la fermeture", async () => {
+  it("demande avant d'abandonner une saisie, puis vide le formulaire", async () => {
     const { onOpenChange } = renderDialog();
 
     await fill("ancien", "", "");
     await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
 
+    // Saisie en cours : la fenêtre reste ouverte tant qu'on n'a pas confirmé
+    const confirm = await screen.findByRole("alertdialog", {
+      name: "Abandonner les modifications ?",
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Abandonner" })
+    );
+
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(screen.getByLabelText("Mot de passe actuel")).toHaveValue("");
+  });
+
+  it("se ferme sans demander quand rien n'a été saisi", async () => {
+    const { onOpenChange } = renderDialog();
+
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -101,7 +102,7 @@ export default function AssignFromRequestDialog({
   return (
     <Dialog open={request !== null} onOpenChange={onOpenChange}>
       {request && (
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>
               Attribuer un territoire à {request.personName}
@@ -158,9 +159,9 @@ export default function AssignFromRequestDialog({
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Annuler
-            </Button>
+            <DialogClose asChild>
+              <Button variant="outline">Annuler</Button>
+            </DialogClose>
             <Button onClick={assign} disabled={!selected || saving}>
               {saving ? "Attribution..." : "Attribuer"}
             </Button>

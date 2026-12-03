@@ -190,7 +190,7 @@ export function PhysicalCardDialog({
           Générer la carte
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="md:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Carte physique</DialogTitle>
           <DialogDescription>
