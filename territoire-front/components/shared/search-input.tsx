@@ -36,7 +36,7 @@ export function SearchInput({
         placeholder={placeholder}
         aria-label={label}
         // Pas de croix native : celle du champ est la même partout
-        className="h-11 bg-white pr-10 pl-9 [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-11 bg-background pr-10 pl-9 [&::-webkit-search-cancel-button]:appearance-none"
       />
       {value && (
         <button

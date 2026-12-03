@@ -14,8 +14,8 @@ struct TMSApp: App {
                     if phase == .active { model.printer.resume() }
                     if phase == .background { model.printer.suspend() }
                 }
-                // TMS has no dark theme: keep the status bar and the printer screen in the same colours.
-                .preferredColorScheme(.light)
+            // Light or dark like the iPhone: the TMS page follows prefers-color-scheme, the status bar and the
+            // printer screen follow the system.
         }
     }
 }

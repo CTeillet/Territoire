@@ -58,7 +58,7 @@ const LoginPage = () => {
   return (
     // Toute la hauteur de l'écran, sans défilement (pas de barre de navigation avant la connexion)
     <div className="flex min-h-svh items-center justify-center bg-canvas px-4">
-      <div className="bg-white p-6 sm:p-8 rounded-lg shadow-lg w-full max-w-96">
+      <div className="bg-card p-6 sm:p-8 rounded-lg shadow-lg w-full max-w-96">
         <h2 className="text-2xl font-bold mb-6 text-center">Connexion</h2>
 
         {error && (

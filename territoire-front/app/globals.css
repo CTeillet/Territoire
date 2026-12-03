@@ -1,9 +1,19 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 /*---break---*/
-@custom-variant dark (&:is(.dark *));
+/*
+ * Mode sombre : il suit le réglage du système (prefers-color-scheme), à l'écran seulement. À l'impression, les pages
+ * restent en clair : texte foncé sur papier blanc.
+ */
+@custom-variant dark (@media screen and (prefers-color-scheme: dark));
 
-:root {
+/*
+ * Couleurs claires. .paper garde ces couleurs en mode sombre pour ce qui représente du papier ou un ruban
+ * (aperçu des planches à imprimer, aperçu d'étiquette).
+ */
+:root,
+.paper {
+  color-scheme: light;
   --background: hsl(0 0% 100%);
   --foreground: hsl(0 0% 3.9%);
   --card: hsl(0 0% 100%);
@@ -43,39 +53,49 @@
   --sidebar-active: oklch(70.7% 0.022 261.325); /* gray-400 */
 }
 
-.dark {
-  --background: hsl(0 0% 3.9%);
-  --foreground: hsl(0 0% 98%);
-  --card: hsl(0 0% 3.9%);
-  --card-foreground: hsl(0 0% 98%);
-  --popover: hsl(0 0% 3.9%);
-  --popover-foreground: hsl(0 0% 98%);
-  --primary: hsl(0 0% 98%);
-  --primary-foreground: hsl(0 0% 9%);
-  --secondary: hsl(0 0% 14.9%);
-  --secondary-foreground: hsl(0 0% 98%);
-  --muted: hsl(0 0% 14.9%);
-  --muted-foreground: hsl(0 0% 63.9%);
-  --accent: hsl(0 0% 14.9%);
-  --accent-foreground: hsl(0 0% 98%);
-  --destructive: hsl(0 62.8% 30.6%);
-  --destructive-foreground: hsl(0 0% 98%);
-  --border: hsl(0 0% 14.9%);
-  --input: hsl(0 0% 14.9%);
-  --ring: hsl(0 0% 83.1%);
-  /*--chart-1: hsl(220 70% 50%);*/
-  /*--chart-2: hsl(160 60% 45%);*/
-  /*--chart-3: hsl(30 80% 55%);*/
-  /*--chart-4: hsl(280 65% 60%);*/
-  /*--chart-5: hsl(340 75% 55%);*/
-  --sidebar: hsl(240 5.9% 10%);
-  --sidebar-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-primary: hsl(224.3 76.3% 48%);
-  --sidebar-primary-foreground: hsl(0 0% 100%);
-  --sidebar-accent: hsl(240 3.7% 15.9%);
-  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-border: hsl(240 3.7% 15.9%);
-  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+/* Texte de .paper : la couleur héritée de la page serait celle du mode sombre */
+.paper {
+  color: var(--foreground);
+}
+
+/*
+ * Couleurs sombres, comme les apps iOS : fond des pages presque noir, cartes et menus un cran plus clairs, textes
+ * clairs. Contraste AA (4,5:1) vérifié : texte secondaire (neutral-400) à 6,9:1 sur une carte, 5,8:1 sur bg-muted.
+ */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: oklch(20.5% 0 0); /* neutral-900 */
+    --foreground: oklch(98.5% 0 0); /* neutral-50 */
+    --card: oklch(20.5% 0 0);
+    --card-foreground: oklch(98.5% 0 0);
+    --popover: oklch(20.5% 0 0);
+    --popover-foreground: oklch(98.5% 0 0);
+    --primary: oklch(92.2% 0 0); /* neutral-200 */
+    --primary-foreground: oklch(20.5% 0 0);
+    --secondary: oklch(26.9% 0 0); /* neutral-800 */
+    --secondary-foreground: oklch(98.5% 0 0);
+    --muted: oklch(26.9% 0 0);
+    --muted-foreground: oklch(70.8% 0 0); /* neutral-400 */
+    --accent: oklch(26.9% 0 0);
+    --accent-foreground: oklch(98.5% 0 0);
+    /* red-400 : 6,2:1 sur une carte */
+    --destructive: oklch(70.4% 0.191 22.216);
+    --destructive-foreground: oklch(98.5% 0 0);
+    --border: oklch(100% 0 0 / 10%);
+    --input: oklch(100% 0 0 / 15%);
+    --ring: oklch(55.6% 0 0); /* neutral-500 */
+    --sidebar: oklch(20.5% 0 0); /* neutral-900 */
+    --sidebar-foreground: oklch(92.2% 0 0);
+    --sidebar-primary: oklch(98.5% 0 0);
+    --sidebar-primary-foreground: oklch(20.5% 0 0);
+    --sidebar-accent: oklch(26.9% 0 0); /* neutral-800 */
+    --sidebar-accent-foreground: oklch(98.5% 0 0);
+    --sidebar-border: oklch(100% 0 0 / 15%);
+    --sidebar-ring: hsl(217.2 91.2% 59.8%);
+    --canvas: oklch(14.5% 0 0); /* neutral-950 */
+    --sidebar-active: oklch(37.1% 0 0); /* neutral-700 */
+  }
 }
 
 @theme inline {
@@ -282,4 +302,53 @@
  */
 .leaflet-container .leaflet-interactive:focus {
   outline: none;
+}
+
+/*
+ * Le fond des cartes (plan IGN, OpenStreetMap) reste clair en mode sombre : les plans n'existent qu'en clair, et les
+ * couleurs des territoires (statuts, carte imprimée) sont choisies pour un fond clair. Les popups, elles, affichent
+ * l'interface de TMS (badges, boutons) : elles prennent les couleurs du thème. Les infobulles (noms sur la carte)
+ * restent des étiquettes claires du plan.
+ */
+.leaflet-container .leaflet-popup-content-wrapper,
+.leaflet-container .leaflet-popup-tip {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+}
+
+.leaflet-container .leaflet-popup a.leaflet-popup-close-button {
+  color: var(--muted-foreground);
+}
+
+.leaflet-container .leaflet-popup a.leaflet-popup-close-button:hover,
+.leaflet-container .leaflet-popup a.leaflet-popup-close-button:focus {
+  color: var(--foreground);
+}
+
+/*
+ * Graphiques recharts hors ChartContainer : axes, grille, infobulle et curseur aux couleurs du thème, comme ceux
+ * de ChartContainer (couleurs par défaut de recharts pensées pour un fond blanc). L'infobulle a un style en ligne.
+ */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--muted-foreground);
+}
+
+.recharts-cartesian-grid line[stroke="#ccc"],
+.recharts-curve.recharts-tooltip-cursor {
+  stroke: var(--border);
+}
+
+.recharts-default-tooltip {
+  border-color: var(--border) !important;
+  background-color: var(--popover) !important;
+  color: var(--popover-foreground);
+}
+
+.recharts-rectangle.recharts-tooltip-cursor {
+  fill: var(--muted);
+}
+
+/* Séparation entre les parts d'un camembert : la couleur de la carte qui le porte */
+.recharts-sector[stroke="#fff"] {
+  stroke: var(--card);
 }

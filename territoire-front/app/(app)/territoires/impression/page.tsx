@@ -211,7 +211,7 @@ export default function TerritoryPrintPage() {
       className={cn(
         "flex flex-wrap items-center justify-between gap-4",
         isMobile &&
-          "sticky bottom-0 z-20 -mx-4 flex-nowrap gap-3 border-t bg-white px-4 py-3"
+          "sticky bottom-0 z-20 -mx-4 flex-nowrap gap-3 border-t bg-background px-4 py-3"
       )}
     >
       <div className="text-sm text-muted-foreground">
@@ -252,7 +252,7 @@ export default function TerritoryPrintPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
         {/* En deux colonnes, la sélection reste à l'écran pendant qu'on fait défiler l'aperçu */}
-        <div className="space-y-3 rounded-md border bg-white p-4 lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100svh-3rem)] lg:flex-col">
+        <div className="space-y-3 rounded-md border bg-card p-4 lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100svh-3rem)] lg:flex-col">
           {lostTerritories.length > 0 && (
             <Notice
               tone="warning"
@@ -325,7 +325,7 @@ export default function TerritoryPrintPage() {
             <div className="relative max-h-[45vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1">
               {visibleByCity.map(([cityLabel, cityTerritories]) => (
                 <section key={cityLabel} aria-label={cityLabel || "Sans ville"}>
-                  <h3 className="sticky top-0 z-[1] bg-white py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <h3 className="sticky top-0 z-[1] bg-card py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     {cityLabel || "Sans ville"} · {cityTerritories.length}
                   </h3>
                   {/* Noms courts : une grille de pastilles au lieu d'une ligne par territoire */}
@@ -426,7 +426,7 @@ export default function TerritoryPrintPage() {
           )}
 
           {cards.length === 0 ? (
-            <p className="rounded-md border border-dashed bg-white p-10 text-center text-muted-foreground">
+            <p className="rounded-md border border-dashed bg-card p-10 text-center text-muted-foreground">
               Sélectionnez des territoires pour voir l&apos;aperçu des feuilles.
             </p>
           ) : (

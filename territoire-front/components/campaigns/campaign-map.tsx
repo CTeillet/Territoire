@@ -170,8 +170,8 @@ const CampaignMap: React.FC<CampaignMapProps> = ({
 
       <div className="relative border rounded-xl overflow-hidden shadow-sm">
         {loadingMap && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 backdrop-blur-[1px]">
-            <div className="flex flex-col items-center gap-2 bg-white p-4 rounded-lg shadow-lg border">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/60 backdrop-blur-[1px]">
+            <div className="flex flex-col items-center gap-2 bg-card p-4 rounded-lg shadow-lg border">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="text-sm font-medium">
                 Chargement des données de la carte...
@@ -204,7 +204,7 @@ const CampaignMap: React.FC<CampaignMapProps> = ({
         <Button
           variant="outline"
           size="icon"
-          className="absolute top-3 right-3 z-10 bg-white shadow-md"
+          className="absolute top-3 right-3 z-10 bg-background shadow-md"
           onClick={toggleExpand}
           title={isExpanded ? "Réduire la carte" : "Agrandir la carte"}
         >

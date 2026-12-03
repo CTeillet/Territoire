@@ -100,7 +100,7 @@ const PersonList: React.FC<PersonListProps> = ({ persons }) => {
             <a
               key={letter}
               href={`#letter-${letter}`}
-              className="rounded-md border bg-white px-2.5 py-1 text-sm font-medium hover:bg-muted"
+              className="rounded-md border bg-background px-2.5 py-1 text-sm font-medium hover:bg-muted"
             >
               {letter}
             </a>

@@ -42,7 +42,7 @@ export function MobileTabBar() {
       <nav
         aria-label="Rubriques"
         data-slot="tab-bar"
-        className="fixed inset-x-3 bottom-(--tab-bar-bottom) z-40 flex h-(--tab-bar-height) gap-1 rounded-full border border-white/70 bg-background/75 p-1 shadow-lg shadow-black/10 backdrop-blur-xl backdrop-saturate-150 select-none [-webkit-touch-callout:none] md:hidden"
+        className="fixed inset-x-3 bottom-(--tab-bar-bottom) z-40 flex h-(--tab-bar-height) gap-1 rounded-full border border-white/70 bg-background/75 dark:border-white/10 p-1 shadow-lg shadow-black/10 backdrop-blur-xl backdrop-saturate-150 select-none [-webkit-touch-callout:none] md:hidden"
       >
         {tabs.map((item) => {
           const selected = activeTab === item.url;

@@ -53,7 +53,7 @@ const TerritoryItem = ({ assignment }: TerritoryItemProps) => {
           asChild
           variant="outline"
           size="sm"
-          className="h-11 w-full bg-white sm:h-9 sm:w-auto"
+          className="h-11 w-full bg-background sm:h-9 sm:w-auto"
         >
           <Link
             href={`/territoires/${territoryId}`}
