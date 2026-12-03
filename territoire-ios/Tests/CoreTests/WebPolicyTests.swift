@@ -49,6 +49,49 @@ final class WebPolicyTests: XCTestCase {
         XCTAssertFalse(WebPolicy.isTrustedOrigin(scheme: "", host: "", port: 0, base: base))
     }
 
+    func testLinksToTMSPagesLoseTheirLongPressMenu() {
+        // As Next.js writes them, then the absolute forms of the TMS origin
+        for href in ["/", "/territoires/12?vue=carte", "/personnes/3#attributions", "#letter-A", "?onglet=carte",
+                     "https://tms.cteillet.fr", "https://tms.cteillet.fr/m/5f0c8f2e", "HTTPS://TMS.cteillet.fr/login",
+                     "https://tms.cteillet.fr?x=1", "https://tms.cteillet.fr#haut"] {
+            XCTAssertFalse(WebPolicy.keepsLinkMenu(href: href, base: base), href)
+        }
+    }
+
+    func testImagesRoutesAndOtherSitesKeepTheirLongPressMenu() {
+        for href in ["https://www.google.com/maps/dir/?api=1&destination=48.8,2.3", "https://maps.apple.com/?daddr=48.8,2.3",
+                     "https://waze.com/ul?ll=48.8,2.3&navigate=yes", "tel:+33123456789", "mailto:contact@example.com",
+                     "//example.com/page", "https://tms.cteillet.fr.example.com/", "https://tms.cteillet.fr:8443/",
+                     "http://tms.cteillet.fr/", "blob:https://tms.cteillet.fr/5f0c8f2e", ""] {
+            XCTAssertTrue(WebPolicy.keepsLinkMenu(href: href, base: base), href)
+        }
+    }
+
+    func testLinkStyleSheetTargetsOnlyTMSLinks() {
+        XCTAssertEqual(WebPolicy.linkCalloutStyleSheet(base: base), """
+            a[href^="/"]:not([href^="//"]),
+            a[href^="#"],
+            a[href^="?"],
+            a[href="https://tms.cteillet.fr" i],
+            a[href^="https://tms.cteillet.fr/" i],
+            a[href^="https://tms.cteillet.fr?" i],
+            a[href^="https://tms.cteillet.fr#" i] {
+              -webkit-touch-callout: none;
+              -webkit-user-select: none;
+              user-select: none;
+            }
+
+            """)
+    }
+
+    func testLinkStyleSheetKeepsANonDefaultPort() {
+        let local = URL(string: "http://LOCALHOST:3000/")!
+        XCTAssertTrue(WebPolicy.linkCalloutStyleSheet(base: local).contains(#"a[href^="http://localhost:3000/" i]"#))
+        XCTAssertFalse(WebPolicy.keepsLinkMenu(href: "http://localhost:3000/territoires", base: local))
+        XCTAssertTrue(WebPolicy.keepsLinkMenu(href: "http://localhost/territoires", base: local))
+        XCTAssertTrue(WebPolicy.keepsLinkMenu(href: "http://localhost:30001/", base: local))
+    }
+
     func testDownloadNamesStayInTheirFolder() {
         XCTAssertEqual(WebPolicy.downloadFileName("Statistiques_Campagne_2026-11-03.xlsx"), "Statistiques_Campagne_2026-11-03.xlsx")
         XCTAssertEqual(WebPolicy.downloadFileName("../../etiquette.lbx"), "etiquette.lbx")

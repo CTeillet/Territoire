@@ -56,4 +56,62 @@ enum WebPolicy {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
         return trimmed.isEmpty || trimmed.allSatisfy({ $0 == "." }) ? "fichier" : String(trimmed.prefix(120))
     }
+
+    // MARK: Long press on links
+
+    /// CSS added to the TMS pages of the app. A long press on a link to a TMS page shows neither WebKit's preview of
+    /// the page nor its menu, and does not select the link's text, like a row of a native app. Images (saving the
+    /// territory card) and links that leave TMS (routes, phone numbers, e-mail addresses) keep their menu.
+    ///
+    /// WebKit reads -webkit-touch-callout before it builds any menu. Swift alone cannot do it: passing nil to the
+    /// completion handler of webView(_:contextMenuConfigurationForElement:completionHandler:), though documented as
+    /// "no menu", makes WebKit fall back to its default menu and preview for http(s) links (DataDetectors), and
+    /// allowsLinkPreview = false removes the menu of images as well.
+    static func linkCalloutStyleSheet(base: URL) -> String {
+        let selectors = internalLinkRules(base: base).map(\.selector).joined(separator: ",\n")
+        return selectors + " {\n  -webkit-touch-callout: none;\n  -webkit-user-select: none;\n  user-select: none;\n}\n"
+    }
+
+    /// Whether a link keeps its long-press menu in the app, from its href as written in the page: the rule of
+    /// linkCalloutStyleSheet, which works on the attribute and not on the resolved URL. TMS links are paths
+    /// ("/territoires/12", as Next.js writes them), anchors and queries of the page, and URLs of the TMS origin.
+    static func keepsLinkMenu(href: String, base: URL) -> Bool {
+        !internalLinkRules(base: base).contains { $0.matches(href) }
+    }
+
+    private struct LinkRule {
+        let selector: String
+        let matches: (String) -> Bool
+    }
+
+    private static func internalLinkRules(base: URL) -> [LinkRule] {
+        var rules = [
+            // "//host/path" is a link to another site written without its scheme.
+            LinkRule(selector: #"a[href^="/"]:not([href^="//"])"#) { $0.hasPrefix("/") && !$0.hasPrefix("//") },
+            LinkRule(selector: ##"a[href^="#"]"##) { $0.hasPrefix("#") },
+            LinkRule(selector: #"a[href^="?"]"#) { $0.hasPrefix("?") },
+        ]
+        guard let origin = webOrigin(of: base) else { return rules }
+        // The i flag: scheme and host ignore case. The separator after the origin leaves out
+        // https://tms.example.org.other.example and the other ports.
+        rules.append(LinkRule(selector: "a[href=\(cssString(origin)) i]") { $0.lowercased() == origin })
+        for separator in ["/", "?", "#"] {
+            let prefix = origin + separator
+            rules.append(LinkRule(selector: "a[href^=\(cssString(prefix)) i]") { $0.lowercased().hasPrefix(prefix) })
+        }
+        return rules
+    }
+
+    /// "https://tms.example.org", with ":port" when it is not the scheme's default; nil without http(s) and a host.
+    private static func webOrigin(of url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        let defaultPort = scheme == "https" ? 443 : 80
+        guard let port = url.port, port != defaultPort else { return "\(scheme)://\(host)" }
+        return "\(scheme)://\(host):\(port)"
+    }
+
+    private static func cssString(_ value: String) -> String {
+        "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
 }
