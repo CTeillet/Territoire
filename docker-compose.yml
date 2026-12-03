@@ -178,9 +178,11 @@ services:
 
   postgres-exporter:
     <<: *observabilite
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    # L'URI passe par l'option : la variable DATA_SOURCE_URI est obsolète depuis la 0.21 et disparaît en 0.22.
+    # Utilisateur et mot de passe restent des variables (une option serait lisible dans la liste des processus).
+    command: ["--datasource.uri=postgis:5432/territoire?sslmode=disable"]
     environment:
-      DATA_SOURCE_URI: "postgis:5432/territoire?sslmode=disable"
       # Rôle postgres_exporter (statistiques seulement, README > Rôles PostgreSQL) ; admin tant qu'il n'est pas créé
       DATA_SOURCE_USER: ${PG_EXPORTER_USER:-admin}
       DATA_SOURCE_PASS: ${PG_EXPORTER_PASSWORD:-${PG_ADMIN_PASSWORD}}

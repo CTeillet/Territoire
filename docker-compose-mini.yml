@@ -65,9 +65,9 @@ services:
       - ./config/loki-config.yaml:/etc/loki-config.yaml
 
   postgres-exporter:
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    command: ["--datasource.uri=postgis:5432/territoire?sslmode=disable"]
     environment:
-      DATA_SOURCE_URI: "postgis:5432/territoire?sslmode=disable"
       DATA_SOURCE_USER: "admin"
       DATA_SOURCE_PASS: "secret"
     ports:
