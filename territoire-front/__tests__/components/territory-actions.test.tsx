@@ -294,7 +294,7 @@ describe("Boutons d'action d'un territoire", () => {
 
     await trigger(action);
     await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
         name: "Confirmer",
       })
     );
@@ -306,7 +306,7 @@ describe("Boutons d'action d'un territoire", () => {
       )
     );
     await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     );
   });
 
@@ -315,20 +315,23 @@ describe("Boutons d'action d'un territoire", () => {
       "Retour en stock",
       "POST /api/territoires/t1/retour",
       "❌ Erreur lors du retour du territoire :",
+      "alertdialog",
     ],
     [
       "Annuler l'assignation",
       "POST /api/territoires/t1/annuler-assignation",
       "❌ Erreur lors de l'annulation de l'assignation :",
+      "alertdialog",
     ],
     [
       "Prolonger",
       "POST /api/territoires/t1/prolongation",
       "❌ Erreur lors de la prolongation du territoire :",
+      "dialog",
     ],
   ])(
     "%s : journalise l'échec et affiche le motif du serveur",
-    async (action, route, message) => {
+    async (action, route, message, role) => {
       setup({
         [route]: jsonResponse(
           {
@@ -347,7 +350,7 @@ describe("Boutons d'action d'un territoire", () => {
 
       await trigger(action);
       await userEvent.click(
-        within(await screen.findByRole("dialog")).getByRole("button", {
+        within(await screen.findByRole(role)).getByRole("button", {
           name: "Confirmer",
         })
       );
@@ -399,7 +402,7 @@ describe("Boutons d'action d'un territoire", () => {
         screen.queryByRole("button", { name: "Retour en stock" })
       ).not.toBeInTheDocument();
       await chooseInMenu("Rendre disponible");
-      const dialog = await screen.findByRole("dialog");
+      const dialog = await screen.findByRole("alertdialog");
       expect(
         within(dialog).getByText(/sans attendre la fin de la durée d'attente/)
       ).toBeInTheDocument();
@@ -421,7 +424,7 @@ describe("Boutons d'action d'un territoire", () => {
       expect(store.getState().territories.selectedTerritory?.status).toBe(
         "AVAILABLE"
       );
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
     it("ne fait rien si la confirmation est annulée", async () => {
@@ -432,13 +435,13 @@ describe("Boutons d'action d'un territoire", () => {
 
       await chooseInMenu("Rendre disponible");
       await userEvent.click(
-        within(await screen.findByRole("dialog")).getByRole("button", {
+        within(await screen.findByRole("alertdialog")).getByRole("button", {
           name: "Annuler",
         })
       );
 
       await waitFor(() =>
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
       );
       expect(
         api.mock.calls.some(([url]) => url.includes("/rendre-disponible"))
@@ -464,7 +467,7 @@ describe("Boutons d'action d'un territoire", () => {
 
       await chooseInMenu("Rendre disponible");
       await userEvent.click(
-        within(await screen.findByRole("dialog")).getByRole("button", {
+        within(await screen.findByRole("alertdialog")).getByRole("button", {
           name: "Rendre disponible",
         })
       );

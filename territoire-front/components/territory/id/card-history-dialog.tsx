@@ -145,7 +145,7 @@ export function CardHistoryDialog({
           Cartes précédentes
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="md:max-h-[90svh] md:max-w-2xl md:overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Cartes précédentes</DialogTitle>
           <DialogDescription>
