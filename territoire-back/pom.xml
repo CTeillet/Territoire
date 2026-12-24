@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.teillet</groupId>
@@ -24,7 +24,7 @@
         <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
         <jackson-bom.version>3.1.7</jackson-bom.version>
         <logback.version>1.6.5</logback.version>
-        <geotools.version>35.2</geotools.version>
+        <geotools.version>35.3</geotools.version>
         <!-- Aligné sur le SDK OpenTelemetry géré par Spring Boot (2.28.x ↔ SDK 1.62.0) -->
         <opentelemetry-instrumentation.version>2.34.0-alpha</opentelemetry-instrumentation.version>
         <datasource-micrometer.version>2.3.1</datasource-micrometer.version>
@@ -185,7 +185,7 @@
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
-            <version>6.0.0</version>
+            <version>6.0.1</version>
         </dependency>
         <!-- Gabarits Liquid (messages WhatsApp rendus côté serveur, même syntaxe que liquidjs côté front) -->
         <dependency>
