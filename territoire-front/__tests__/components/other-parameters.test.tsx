@@ -866,6 +866,7 @@ describe("DataTab", () => {
       "Imports",
       "Fichier Excel",
       "Numéros de téléphone",
+      "Données des logements",
       "Journal",
       "Journal des actions",
       "Archives",
