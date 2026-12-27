@@ -5,8 +5,10 @@ import {
   boundsOf,
   buildingFilter,
   hatchImage,
+  heightLabel,
   housingLayers,
   housingMapStyle,
+  stripesImage,
   territoryMask,
   tileApiUrl,
   tileUrl,
@@ -77,6 +79,54 @@ describe("Carte des bâtiments", () => {
       { id: "photos-ign", visible: true },
     ]);
   });
+
+  it("ne donne un volume qu'aux hauteurs connues, et estompe sans transparence", () => {
+    const volumes = (pendingOnly: boolean) =>
+      housingLayers(14, { pendingOnly, territoryId: null }).filter(
+        ({ relief }) => relief
+      );
+    expect(volumes(false)).toHaveLength(3);
+    for (const { filter, layer } of volumes(false)) {
+      expect(JSON.stringify(filter)).toContain('["has","height"]');
+      expect(layer.layout?.visibility).toBe("none");
+    }
+    expect(JSON.stringify(volumes(false))).not.toContain("#e5e7eb],");
+    expect(JSON.stringify(volumes(true)[0].layer.paint)).toMatch(
+      /^{"fill-extrusion-height":\["get","height"\],"fill-extrusion-color":\["case"/
+    );
+  });
+
+  it("raye les hauteurs supposées dans la couleur de l'état", () => {
+    expect([...stripesImage("logements-rayures-COUNTED")!.data.slice(0, 4)]) //
+      .toEqual([0x16, 0xa3, 0x4a, 255]);
+    expect([...stripesImage("logements-rayures-")!.data.slice(0, 3)]) //
+      .toEqual([0xd1, 0xd5, 0xdb]);
+    expect(stripesImage("autre")).toBeNull();
+  });
+
+  it.each([
+    [[], "Hauteur inconnue"],
+    [[[null, true]], "Hauteur inconnue"],
+    [[[17.4, false]], "Hauteur : environ 17 m"],
+    [
+      [
+        [3.6, false],
+        [17.4, false],
+        [30, true],
+      ],
+      "Hauteur : de 4 à 17 m",
+    ],
+    [[[5, true]], "Hauteur supposée : 5 m, faute de mesure"],
+  ] as [[number | null, boolean][], string][])(
+    "dit la hauteur de %j",
+    (values, label) => {
+      expect(
+        heightLabel(
+          values.map(([height, fictiveHeight]) => ({ height, fictiveHeight }))
+        )
+      ).toBe(label);
+    }
+  );
 
   it("combine la légende et le filtre de la page", () => {
     const own = ["has", "building"] as never;

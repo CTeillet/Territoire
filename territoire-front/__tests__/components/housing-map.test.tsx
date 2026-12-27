@@ -28,7 +28,10 @@ const detail = {
   territories: [],
   sources: [],
   hypotheses: [],
-  breakdown: { constructions: [{ id: "c1" }, { id: "c2" }], addresses: [] },
+  breakdown: {
+    constructions: [{ id: "c1", height: 17.2 }, { id: "c2" }],
+    addresses: [],
+  },
   history: [],
 };
 const place = {
@@ -136,6 +139,22 @@ describe("Carte du contrôle des logements", () => {
     expect(last().background).toBe("PHOTOS");
   });
 
+  it("passe en relief, l'explique dans la légende et s'en souvient", async () => {
+    mockApi({ "GET /api/logements/carte": mapData() });
+    const { unmount } = show();
+    await screen.findByTestId("carte");
+    expect(last().relief).toBe(false);
+    expect(screen.queryByText(/hauteur supposée/)).not.toBeInTheDocument();
+    await userEvent.click(button("Relief"));
+    expect(last().relief).toBe(true);
+    expect(screen.getByText(/hauteur supposée/)).toBeInTheDocument();
+    unmount();
+    show();
+    await screen.findByTestId("carte");
+    expect(last().relief).toBe(true);
+    expect(button("Relief")).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("passe aux photos quand le plan IGN est injoignable", async () => {
     mockApi({ "GET /api/logements/carte": mapData() });
     show();
@@ -159,7 +178,9 @@ describe("Carte du contrôle des logements", () => {
       screen.queryByRole("list", { name: "Résultats de la recherche" })
     ).not.toBeInTheDocument();
     expect(
-      await screen.findByText("Groupe de 2 constructions")
+      await screen.findByText(
+        "Groupe de 2 constructions · Hauteur : environ 17 m"
+      )
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Voir le bâtiment/ })

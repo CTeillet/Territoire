@@ -140,6 +140,10 @@ export interface HousingBreakdown {
     addresses: string[];
     housingCount: number | null;
     place: string | null;
+    /** En mètres ; null : inconnue. */
+    height: number | null;
+    /** Mise par défaut par la BDNB, faute de mesure. */
+    fictiveHeight: boolean;
     notes: string[];
   }[];
   addresses: {

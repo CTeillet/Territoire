@@ -50,6 +50,9 @@ export interface HousingMapCamera {
   /** Longitude, latitude. */
   center: [number, number];
   zoom: number;
+  /** Inclinaison et orientation de la vue en relief, en degrés. */
+  pitch?: number;
+  bearing?: number;
 }
 
 /** Bâtiment à situer (cf. HousingMapPlaceDto). */

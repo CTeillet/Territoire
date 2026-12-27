@@ -3,9 +3,8 @@
  * par tuiles vectorielles, en deux couches à ne pas confondre : « batiments » (groupes de la BDNB, qui portent le
  * nombre de logements) et « constructions » (constructions physiques d'un groupe, qui portent une hauteur).
  *
- * Vue en relief, plus tard : la couche « constructions » des tuiles donne déjà la hauteur, si elle est fictive, et
- * l'état du bâtiment. Il suffira d'une couche fill-extrusion de plus dans housingLayers et d'autoriser l'inclinaison
- * de la carte (cf. housing-map-canvas.tsx).
+ * Vue en relief : chaque construction prend sa hauteur, sans exagération. Une hauteur supposée par la BDNB est rayée ;
+ * une hauteur inconnue laisse le bâtiment à plat.
  */
 import type { Feature, FeatureCollection } from "geojson";
 import type {
@@ -34,8 +33,18 @@ export const HATCH_IMAGE = "logements-hachures";
 export const BUILDINGS_FILL = "batiments-fond";
 export const BUILDINGS_HATCH = "batiments-hachures";
 export const TERRITORIES_FILL = "territoires-fond";
+const RELIEF_LAYERS = ["relief-connu", "relief-inconnu", "relief-suppose"];
 /** Couches qui répondent au toucher d'un bâtiment. */
-export const BUILDING_TARGETS = [BUILDINGS_FILL, BUILDINGS_HATCH];
+export const BUILDING_TARGETS = [
+  BUILDINGS_FILL,
+  BUILDINGS_HATCH,
+  ...RELIEF_LAYERS,
+];
+/** Les tuiles ne donnent les constructions qu'à partir de ce zoom. */
+export const RELIEF_ZOOM = 16;
+/** Inclinaison en degrés : celle de l'ouverture, et la plus forte. */
+export const RELIEF_PITCH = 50;
+export const MAX_PITCH = 60;
 
 const PHOTOS = "photos-ign";
 /** Photographies aériennes de l'IGN : tuiles images, jusqu'au zoom 19. */
@@ -45,7 +54,7 @@ const GLYPHS_URL =
   "https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/{fontstack}/{range}.pbf";
 export const MAP_FONT = ["Source Sans Pro Bold"];
 
-/** Vue à plat, nord en haut : à lever pour une vue en relief. */
+/** Vue à plat, nord en haut. */
 export const FLAT_MAP = {
   maxZoom: MAP_MAX_ZOOM,
   maxPitch: 0,
@@ -61,6 +70,7 @@ export const FLAT_MAP = {
 export const mapLocale = (title: string) => ({
   "NavigationControl.ZoomIn": "Zoomer",
   "NavigationControl.ZoomOut": "Dézoomer",
+  "NavigationControl.ResetBearing": "Remettre le nord en haut",
   "AttributionControl.ToggleAttribution": "Afficher les sources",
   "Map.Title": title,
 });
@@ -117,6 +127,36 @@ const uncertain: ExpressionSpecification = [
   ["literal", ["MEDIUM", "LOW"]],
 ];
 
+/** Bâtiment estompé dans la vue en relief, où une couche n'a qu'une seule opacité. */
+const PALE = "#e5e7eb";
+const STRIPES = "logements-rayures-";
+
+/** Couleur mêlée de blanc : dans la vue en relief, elle remplace la transparence. */
+const lighten = (color: string, amount: number) =>
+  `#${[1, 3, 5]
+    .map((start) => parseInt(color.slice(start, start + 2), 16))
+    .map((value) => Math.round(value + (255 - value) * amount))
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("")}`;
+/** Plus c'est sûr, plus la couleur est franche. */
+const reliefColor = [
+  "match",
+  category,
+  ...Object.entries(HOUSING_MAP_CATEGORIES).flatMap(([key, { color }]) => [
+    key,
+    [
+      "match",
+      ["get", "reliability"],
+      "MEDIUM",
+      lighten(color, 0.35),
+      "LOW",
+      lighten(color, 0.55),
+      lighten(color, 0.1),
+    ],
+  ]),
+  PALE,
+] as unknown as ExpressionSpecification;
+
 /** Ce que la carte met en avant, en estompant le reste. */
 export interface HousingMapEmphasis {
   /** Mode « À traiter ». */
@@ -132,6 +172,8 @@ const NO_EMPHASIS: HousingMapEmphasis = {
 interface HousingLayer {
   /** Case de la légende qui la montre ou la cache ; toujours là sinon. */
   group?: HousingMapLayer;
+  /** Seulement dans la vue en relief. */
+  relief?: true;
   /** Filtrée par la légende et par les filtres de la page. */
   filter?: FilterSpecification;
   layer: LayerSpecification;
@@ -170,6 +212,35 @@ export function housingLayers(
     "source-layer": "batiments",
     minzoom: minZoom,
   };
+  const isPending = [
+    "in",
+    category,
+    ["literal", PENDING_CATEGORIES],
+  ] as ExpressionSpecification;
+  /** Volumes d'une couche de la vue en relief. */
+  const volumes = (
+    id: string,
+    filter: ExpressionSpecification,
+    paint: object
+  ): HousingLayer => ({
+    group: "BUILDINGS",
+    relief: true,
+    filter: ["all", ["has", "height"], filter],
+    layer: {
+      id,
+      type: "fill-extrusion",
+      source: "batiments",
+      "source-layer": "constructions",
+      minzoom: RELIEF_ZOOM,
+      layout: { visibility: "none" },
+      paint: { "fill-extrusion-height": ["get", "height"], ...paint },
+    },
+  });
+  const supposed: ExpressionSpecification = [
+    "==",
+    ["get", "fictive_height"],
+    true,
+  ];
   return [
     {
       group: "OUTLINES",
@@ -285,6 +356,30 @@ export function housingLayers(
         },
       },
     },
+    volumes(
+      "relief-connu",
+      ["all", ["!", supposed], ["!=", category, "UNKNOWN"]],
+      {
+        "fill-extrusion-color": pendingOnly
+          ? ["case", isPending, reliefColor, PALE]
+          : reliefColor,
+      }
+    ),
+    volumes(
+      "relief-inconnu",
+      ["all", ["!", supposed], ["==", category, "UNKNOWN"]],
+      {
+        "fill-extrusion-pattern": HATCH_IMAGE,
+        "fill-extrusion-opacity": pendingOnly ? 0.3 : 1,
+      }
+    ),
+    volumes("relief-suppose", supposed, {
+      "fill-extrusion-pattern": [
+        "concat",
+        STRIPES,
+        pendingOnly ? ["case", isPending, category, ""] : category,
+      ],
+    }),
     {
       group: "BUILDINGS",
       filter: ["!=", letters, ""],
@@ -599,4 +694,47 @@ export function hatchImage() {
       );
     }
   return { width: size, height: size, data };
+}
+
+/** Motif d'une hauteur supposée, dans la vue en relief : rayures de la couleur de l'état, pâles si estompé. */
+export function stripesImage(id: string) {
+  if (!id.startsWith(STRIPES)) return null;
+  const state = HOUSING_MAP_CATEGORIES[
+    id.slice(STRIPES.length) as HousingMapCategory
+  ] as { color: string } | undefined;
+  const size = 8;
+  const rgba = (color: string) => [
+    ...[1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16)),
+    255,
+  ];
+  const stroke = rgba(state?.color ?? "#d1d5db");
+  const gap = rgba("#ffffff");
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      data.set(y < size / 2 ? stroke : gap, (y * size + x) * 4);
+  return { width: size, height: size, data };
+}
+
+const meters = (value: number) =>
+  Math.max(1, Math.round(value)).toLocaleString("fr-FR");
+
+/** Hauteur d'un bâtiment, en mots ; les hauteurs supposées ne servent qu'à défaut de mesure. */
+export function heightLabel(
+  constructions: readonly { height: number | null; fictiveHeight: boolean }[]
+): string {
+  const known = constructions.filter(({ height }) => height != null);
+  const measured = known.filter(({ fictiveHeight }) => !fictiveHeight);
+  const heights = (measured.length > 0 ? measured : known).map(
+    ({ height }) => height as number
+  );
+  if (heights.length === 0) return "Hauteur inconnue";
+  const [low, high] = [
+    meters(Math.min(...heights)),
+    meters(Math.max(...heights)),
+  ];
+  const range = low === high ? `${high} m` : `de ${low} à ${high} m`;
+  return measured.length > 0
+    ? `Hauteur : environ ${range}`.replace("environ de", "de")
+    : `Hauteur supposée : ${range}, faute de mesure`;
 }

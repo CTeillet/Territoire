@@ -20,6 +20,8 @@ export interface HousingMapState {
   categories: HousingMapCategory[];
   /** Mode « À traiter ». */
   pendingOnly: boolean;
+  /** Vue en relief. */
+  relief: boolean;
   /** Territoire mis en évidence. */
   territoryId: string | null;
   /** Bâtiment choisi. */
@@ -39,6 +41,7 @@ export function readHousingMapState(): HousingMapState {
     layers: LAYERS,
     categories: CATEGORIES,
     pendingOnly: false,
+    relief: false,
     territoryId: null,
     buildingId: null,
     legend: null,

@@ -77,7 +77,7 @@ public class HousingMapRepository {
 						ST_AsMVTGeom(ST_Transform(g.shape, 3857), tile.box, 4096, 64) AS geom
 					FROM tile CROSS JOIN groups g
 				), construction AS (
-					SELECT c.construction_id AS id, c.group_id AS building, g.category, g.reliability, c.height, c.fictive_height,
+					SELECT c.construction_id AS id, c.group_id AS building, g.category, g.reliability, g.insights, c.height, c.fictive_height,
 						ST_AsMVTGeom(ST_Transform(c.geom, 3857), tile.box, 4096, 64) AS geom
 					FROM tile JOIN public.housing_construction c ON ? AND c.import_id = ? AND c.geom && tile.area
 					JOIN groups g ON g.id = c.group_id

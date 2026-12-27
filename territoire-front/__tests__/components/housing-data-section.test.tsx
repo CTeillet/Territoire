@@ -218,7 +218,9 @@ describe("Données des logements", () => {
       "aria-valuenow",
       "50"
     );
-    expect(button("Mettre à jour BDNB")).toBeDisabled();
+    expect(
+      await screen.findByRole("button", { name: "Mettre à jour BDNB" })
+    ).toBeDisabled();
     const input = screen.getByLabelText(/Le même fichier/);
     await user.upload(input, file("PK"));
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -316,7 +318,10 @@ describe("Données des logements", () => {
     expect(
       await screen.findByText(/commencez par la BDNB/)
     ).toBeInTheDocument();
-    expect(button("Mettre à jour BDNB")).toBeEnabled();
+    // Les sources se chargent à part
+    expect(
+      await screen.findByRole("button", { name: "Mettre à jour BDNB" })
+    ).toBeEnabled();
     expect(button("Mettre à jour IGN")).toBeDisabled();
   });
 

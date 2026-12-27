@@ -68,7 +68,7 @@ class HousingDistributorTest {
 
 		construction("c2", null, null, Map.of(EAST.id(), 1.0));
 		assertEquals(List.of("Une construction sans nombre de logements"), problems(only(30)));
-		constructions.add(new Construction("sans-lien", false, Map.of(), List.of()));
+		constructions.add(new Construction("sans-lien", false, null, false, Map.of(), List.of()));
 		assertEquals(List.of("2 constructions sans nombre de logements"), problems(only(30)));
 		assertEquals(HousingReliability.LOW, only(30).reliability());
 
@@ -80,7 +80,7 @@ class HousingDistributorTest {
 		assertEquals(10, cut.remainder(), "jamais partagés selon la surface");
 
 		constructions.clear();
-		constructions.add(new Construction("c1", false, Map.of(WEST.id(), 1.0), List.of(new IgnObject("o1", true, 30, "A"))));
+		constructions.add(new Construction("c1", false, null, false, Map.of(WEST.id(), 1.0), List.of(new IgnObject("o1", true, 30, "A"))));
 		assertTrue(problems(only(30)).getFirst().contains("aussi à un autre bâtiment"));
 	}
 
@@ -93,7 +93,7 @@ class HousingDistributorTest {
 		assertEquals(3, outside.outside());
 
 		construction("commerce", 2, "A", Map.of(SHOPS.id(), 1.0));
-		constructions.add(new Construction("fictive", true, Map.of(WEST.id(), 1.0), List.of(new IgnObject("o9", false, 1, "A"))));
+		constructions.add(new Construction("fictive", true, null, false, Map.of(WEST.id(), 1.0), List.of(new IgnObject("o9", false, 1, "A"))));
 		assertEquals(List.of("ign-commerce (2) : dans une zone d'activités", "o9 (1) : emprise fictive"), problems(only(11)));
 	}
 
@@ -101,17 +101,17 @@ class HousingDistributorTest {
 	@Test
 	void ignObjectsAreCountedOnce() {
 		IgnObject object = new IgnObject("o1", false, 12, "A");
-		constructions.add(new Construction("c1", false, Map.of(WEST.id(), 1.0), List.of(object, new IgnObject("o2", false, 12, "A"))));
-		constructions.add(new Construction("c2", false, Map.of(WEST.id(), 1.0), List.of(object)));
+		constructions.add(new Construction("c1", false, null, false, Map.of(WEST.id(), 1.0), List.of(object, new IgnObject("o2", false, 12, "A"))));
+		constructions.add(new Construction("c2", false, null, false, Map.of(WEST.id(), 1.0), List.of(object)));
 		assertEquals(24, only(24).parts().getFirst().housingCount());
 
-		constructions.add(new Construction("c3", false, Map.of(EAST.id(), 1.0), List.of(object)));
+		constructions.add(new Construction("c3", false, null, false, Map.of(EAST.id(), 1.0), List.of(object)));
 		assertEquals(List.of("o1 (12) : dans plusieurs territoires"), problems(only(24)));
 	}
 
 	@Test
 	void entrancesOnEachSideMakeAProposal() {
-		constructions.add(new Construction("c1", false, Map.of(WEST.id(), 0.5, EAST.id(), 0.5), List.of()));
+		constructions.add(new Construction("c1", false, null, false, Map.of(WEST.id(), 0.5, EAST.id(), 0.5), List.of()));
 		// La construction est coupée : le point de l'entrée tranche
 		address("23", false, Set.of("c1"), Set.of(WEST.id()), 4, null);
 		address("25", false, Set.of("c1"), Set.of(EAST.id()), 1, null);
@@ -126,7 +126,7 @@ class HousingDistributorTest {
 
 	@Test
 	void doubtfulEntrancesOnlyMakeAHypothesis() {
-		constructions.add(new Construction("c1", false, Map.of(WEST.id(), 1.0), List.of()));
+		constructions.add(new Construction("c1", false, null, false, Map.of(WEST.id(), 1.0), List.of()));
 		address("1", false, Set.of("c1"), Set.of(EAST.id()), 4, null);
 		assertEquals(List.of("1 (4) : entrée et construction dans deux territoires différents"), problems(only(4)));
 		assertEquals(Map.of(WEST.id(), 4), parts(only(4)));
@@ -163,7 +163,7 @@ class HousingDistributorTest {
 	@Test
 	void housingWhereTheProposalHasNoneIsAContradiction() {
 		construction("c1", 5, "A", Map.of(WEST.id(), 1.0));
-		constructions.add(new Construction("vide", false, Map.of(), List.of(new IgnObject("o0", false, 0, "A"))));
+		constructions.add(new Construction("vide", false, null, false, Map.of(), List.of(new IgnObject("o0", false, 0, "A"))));
 		address("1", false, Set.of(), Set.of(EAST.id()), null, 1);
 		address("2", false, Set.of("vide"), Set.of(), null, 2);
 		assertEquals(List.of("Enedis situe 1 logement dans Est", "Enedis situe 2 logements hors territoire"), problems(ign(5)));
@@ -171,7 +171,7 @@ class HousingDistributorTest {
 
 	@Test
 	void enedisNeverMakesAProposalAlone() {
-		constructions.add(new Construction("c1", false, Map.of(WEST.id(), 1.0), List.of()));
+		constructions.add(new Construction("c1", false, null, false, Map.of(WEST.id(), 1.0), List.of()));
 		address("1", false, Set.of("c1"), Set.of(), null, 12);
 		HousingHypothesisDto hypothesis = only(12);
 		assertEquals(HousingOrigin.ENEDIS, hypothesis.origin());
@@ -222,7 +222,7 @@ class HousingDistributorTest {
 		assertEquals(HousingOrigin.ARCEP, hypotheses(40).getFirst().origin());
 		assertTrue(hypotheses(40).getFirst().proposal());
 
-		constructions.add(new Construction("dehors", false, Map.of(), List.of()));
+		constructions.add(new Construction("dehors", false, null, false, Map.of(), List.of()));
 		addresses.clear();
 		address("3", false, Set.of("c1", "dehors"), Set.of(), 40, null);
 		assertEquals(Map.of(WEST.id(), 40), parts(hypotheses(40).stream().filter(item -> item.origin() == HousingOrigin.ARCEP).findFirst().orElseThrow()));
@@ -242,9 +242,9 @@ class HousingDistributorTest {
 	@Test
 	void breakdownListsConstructionsAndAddresses() {
 		IgnObject object = new IgnObject("o1", true, 12, "A");
-		constructions.add(new Construction("c1", false, Map.of(WEST.id(), 1.0), List.of(object)));
-		constructions.add(new Construction("c2", false, Map.of(), List.of(object)));
-		constructions.add(new Construction("c3", true, Map.of(), List.of()));
+		constructions.add(new Construction("c1", false, null, false, Map.of(WEST.id(), 1.0), List.of(object)));
+		constructions.add(new Construction("c2", false, null, false, Map.of(), List.of(object)));
+		constructions.add(new Construction("c3", true, null, false, Map.of(), List.of()));
 		address("1", true, Set.of("c1"), Set.of(EAST.id()), 4, 12);
 		HousingBreakdownDto breakdown = distributor().breakdown(evidence(), Map.of("cle-1", List.of(new HousingBreakdownDto.YearDto("2025", 12))));
 
@@ -272,7 +272,7 @@ class HousingDistributorTest {
 	}
 
 	private void construction(String id, Integer count, String quality, Map<UUID, Double> coverages) {
-		constructions.add(new Construction(id, false, coverages, List.of(new IgnObject("ign-" + id, false, count, quality))));
+		constructions.add(new Construction(id, false, null, false, coverages, List.of(new IgnObject("ign-" + id, false, count, quality))));
 	}
 
 	private void address(String label, boolean shared, Set<String> constructionIds, Set<UUID> territoryIds, Integer arcep, Integer enedis) {

@@ -69,10 +69,10 @@ public class HousingEvidenceRepository {
 		// Formes corrigées et boîtes préparées une seule fois : elles sont comparées à chaque territoire
 		jdbc.query(SHAPES + """
 				, part AS MATERIALIZED (
-					SELECT c.group_id, c.construction_id, c.fictive_geometry, ST_CollectionExtract(ST_MakeValid(c.geom), 3) AS geom
+					SELECT c.group_id, c.construction_id, c.fictive_geometry, c.height, c.fictive_height, ST_CollectionExtract(ST_MakeValid(c.geom), 3) AS geom
 					FROM g JOIN public.housing_construction c ON c.import_id = ? AND c.group_id = g.group_id
 				)
-				SELECT c.group_id, c.construction_id, c.fictive_geometry, p.territory_id, p.coverage
+				SELECT c.group_id, c.construction_id, c.fictive_geometry, c.height, c.fictive_height, p.territory_id, p.coverage
 				FROM part c LEFT JOIN LATERAL (
 					SELECT s.id AS territory_id, ST_Area(ST_Intersection(c.geom, s.geom)) / nullif(ST_Area(c.geom), 0) AS coverage
 					FROM shape s WHERE s.geom && c.geom AND ST_Intersects(s.geom, c.geom)
@@ -82,7 +82,8 @@ public class HousingEvidenceRepository {
 			String id = row.getString("construction_id");
 			Construction construction = constructions.get(id);
 			if (construction == null) {
-				construction = new Construction(id, row.getBoolean("fictive_geometry"), new HashMap<>(), new ArrayList<>());
+				construction = new Construction(id, row.getBoolean("fictive_geometry"), row.getObject("height", Double.class),
+						row.getBoolean("fictive_height"), new HashMap<>(), new ArrayList<>());
 				constructions.put(id, construction);
 				evidence.get(row.getString("group_id")).constructions().add(construction);
 			}

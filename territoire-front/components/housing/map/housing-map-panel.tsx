@@ -8,6 +8,7 @@ import { Notice } from "@/components/shared/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { fetchHousingGroup } from "@/lib/housing-api";
+import { heightLabel } from "@/lib/housing-map";
 import { HOUSING_RELIABILITY, HousingGroupDetail } from "@/models/housing";
 import {
   HOUSING_MAP_CATEGORIES,
@@ -54,7 +55,7 @@ export function HousingMapPanel({
       (item) => item.id === id && item.distanceMeters === 0
     )
   );
-  const constructions = detail?.breakdown.constructions.length ?? 0;
+  const constructions = detail?.breakdown.constructions ?? [];
   return (
     <section aria-label="Bâtiment choisi" className="space-y-2 text-sm">
       <div className="flex items-start justify-between gap-2">
@@ -82,9 +83,11 @@ export function HousingMapPanel({
       ) : detail ? (
         <div className="flex flex-col gap-1">
           <HousingGroupSummary group={detail.group} />
-          {constructions > 1 && (
+          {constructions.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              Groupe de {constructions} constructions
+              {constructions.length > 1 &&
+                `Groupe de ${constructions.length} constructions · `}
+              {heightLabel(constructions)}
             </p>
           )}
           {own.length > 0 && (

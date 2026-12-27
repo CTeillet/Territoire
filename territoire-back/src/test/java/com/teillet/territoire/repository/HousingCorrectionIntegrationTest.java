@@ -225,6 +225,7 @@ class HousingCorrectionIntegrationTest {
 	void sourcesProposeADistributionThatFollowsThem() {
 		construction("partage", "p1", "o1", 190, 40, 200, 60);
 		construction("partage", "p2", "o2", 200, 40, 210, 60);
+		jdbc.update("UPDATE housing_construction SET height = 17.5, fictive_height = false WHERE construction_id = 'p1'");
 		activate();
 		UUID ign = source("IGN");
 		observation(ign, "o1", null, null, 25);
@@ -239,6 +240,8 @@ class HousingCorrectionIntegrationTest {
 		assertEquals(4, detail.sources().size(), "les sources non chargées aussi");
 		assertEquals(40, detail.sources().get(1).reading().total());
 		assertEquals(List.of("Ouest", "Est"), detail.breakdown().constructions().stream().map(HousingBreakdownDto.ConstructionDto::place).toList());
+		assertEquals(17.5, detail.breakdown().constructions().getFirst().height());
+		assertNull(detail.breakdown().constructions().getLast().height(), "inconnue : import d'avant la V15");
 		assertTrue(single(service.getControl().shared(), "partage").insights().contains(HousingInsight.PROPOSAL));
 		assertEquals(15, total(west).housingCount(), "rien n'est compté avant validation");
 

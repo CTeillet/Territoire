@@ -131,6 +131,8 @@ class HousingMapIntegrationTest {
 		for (String expected : List.of("batiments", "constructions", "compte-a", "compte-b", "height", "fictive_height", "PROPOSAL", "abri")) {
 			assertTrue(close.contains(expected), expected);
 		}
+		int layer = close.indexOf("constructions");
+		assertTrue(close.indexOf("insights", layer) > layer, "les filtres de la page valent aussi pour les constructions");
 		String far = text(tile(14, version));
 		assertTrue(far.contains("batiments") && far.contains("compte") && far.contains("inconnu"));
 		assertTrue(far.contains("loin") && far.contains("OUTSIDE"), "loin de tout territoire, montré quand même");
