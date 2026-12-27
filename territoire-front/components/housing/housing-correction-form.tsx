@@ -40,6 +40,10 @@ const parse = (value: string): number | null => {
   return Number.isInteger(number) && number >= 0 ? number : null;
 };
 
+/** Sans toucher aux noms propres : « adresses (Arcep) ». */
+const decapitalize = (label: string) =>
+  label.charAt(0).toLowerCase() + label.slice(1);
+
 const text = (count: number | null | undefined) => (count ? String(count) : "");
 
 /**
@@ -49,11 +53,14 @@ const text = (count: number | null | undefined) => (count ? String(count) : "");
 export function HousingCorrectionForm({
   detail,
   hypothesis,
+  hasNext,
   onSaved,
 }: {
   detail: HousingGroupDetail;
   hypothesis: HousingHypothesis | null;
-  onSaved: (detail: HousingGroupDetail) => void;
+  /** Un autre bâtiment suit dans la liste d'où vient celui-ci. */
+  hasNext: boolean;
+  onSaved: (detail: HousingGroupDetail, goNext: boolean) => void;
 }) {
   const { group, territories } = detail;
   const current = group.correction;
@@ -69,7 +76,7 @@ export function HousingCorrectionForm({
   const [outside, setOutside] = useState(text(from?.outside));
   const [reason, setReason] = useState(
     hypothesis
-      ? `Proposition acceptée : ${HOUSING_ORIGIN[hypothesis.origin].toLowerCase()}`
+      ? `${hypothesis.proposal ? "Proposition acceptée" : "Hypothèse reprise"} : ${decapitalize(HOUSING_ORIGIN[hypothesis.origin])}`
       : (current?.reason ?? "")
   );
   const [rows, setRows] = useState<Row[]>(() => {
@@ -135,12 +142,14 @@ export function HousingCorrectionForm({
                 ? `Il y a ${housingLabel(-remainder!)} de trop.`
                 : null;
 
+  const blocked = problem !== null || reason.trim() === "" || saving;
+
   const setRow = (id: string, value: string) =>
     setRows((list) =>
       list.map((row) => (row.id === id ? { ...row, value } : row))
     );
 
-  const save = async () => {
+  const save = async (goNext: boolean) => {
     setSaving(true);
     try {
       const distribution = kind === "DISTRIBUTION";
@@ -160,7 +169,8 @@ export function HousingCorrectionForm({
             : [],
           reason: reason.trim(),
           origin: hypothesis?.origin ?? null,
-        })
+        }),
+        goNext
       );
       toast.success("Correction enregistrée");
     } catch (e) {
@@ -174,7 +184,7 @@ export function HousingCorrectionForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        save();
+        save(false);
       }}
     >
       <RadioGroup
@@ -205,7 +215,7 @@ export function HousingCorrectionForm({
       )}
 
       {kind === "DISTRIBUTION" && (
-        <fieldset className="space-y-2">
+        <fieldset className="min-w-0 space-y-2">
           <legend className="mb-2 text-sm font-medium">
             Logements par territoire
           </legend>
@@ -224,7 +234,7 @@ export function HousingCorrectionForm({
             <div key={id} className="flex items-center gap-2">
               <Label
                 htmlFor={`part-${id}`}
-                className="w-40 min-w-0 break-words"
+                className="min-w-0 flex-1 break-words sm:w-40 sm:flex-none"
               >
                 {name}
               </Label>
@@ -234,7 +244,7 @@ export function HousingCorrectionForm({
                 min={0}
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
-                className="w-24"
+                className="w-20 sm:w-24"
               />
               <Button
                 type="button"
@@ -277,7 +287,19 @@ export function HousingCorrectionForm({
               tone={remainder > 0 ? "warning" : "success"}
               aria-live="polite"
             >
-              Reste à attribuer : {housingLabel(remainder)}
+              <p>
+                Attribués : {attributed.toLocaleString("fr-FR")} sur{" "}
+                {housingLabel(totalCount!)}
+              </p>
+              <p className="font-medium">
+                Reste à attribuer : {housingLabel(remainder)}
+              </p>
+              {remainder > 0 && attributed > 0 && (
+                <p>
+                  Une répartition partielle peut être enregistrée : le reste
+                  demeure à répartir.
+                </p>
+              )}
             </Notice>
           )}
         </fieldset>
@@ -298,12 +320,21 @@ export function HousingCorrectionForm({
           {problem}
         </p>
       )}
-      <Button
-        type="submit"
-        disabled={problem !== null || reason.trim() === "" || saving}
-      >
-        {saving ? "Enregistrement..." : "Enregistrer la correction"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={blocked}>
+          {saving ? "Enregistrement..." : "Enregistrer la correction"}
+        </Button>
+        {hasNext && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={blocked}
+            onClick={() => save(true)}
+          >
+            Enregistrer et passer au suivant
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

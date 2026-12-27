@@ -1,5 +1,6 @@
 package com.teillet.territoire.controller;
 
+import com.teillet.territoire.dto.HousingBreakdownDto;
 import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingCorrectionDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
@@ -52,13 +53,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class HousingControllerIntegrationTest {
 	private static final String TERRITORY = "/api/logements/territoires/" + UUID.randomUUID();
 	private static final List<String> RESTRICTED = List.of(TERRITORY + "/batiments", "/api/logements/controle", "/api/logements/controle/eloignes",
-			"/api/logements/batiments/g1");
+			"/api/logements/batiments/g1", "/api/logements/sources");
 	private static final HousingCorrection CORRECTION = new HousingCorrection(UUID.randomUUID(), "g1", HousingCorrectionKind.DISTRIBUTION, null, 40, 5,
 			List.of(new HousingPart(UUID.randomUUID(), "R-12", 30)), Map.of(), "Vu sur place", HousingOrigin.MANUAL, "a@b.fr", Instant.EPOCH,
 			null, null, null, "1 Rue Haute");
 	private static final HousingGroupDetailDto DETAIL = new HousingGroupDetailDto(new HousingGroupDto("g1", List.of("1 Rue Haute"), 40, true, null,
 			false, 200, HousingPlacement.DISTRIBUTED, List.of(), HousingCorrectionDto.of(new HousingAppliedCorrection(CORRECTION, 40,
-			CORRECTION.parts(), 5, Set.of())), false), "{\"type\":\"MultiPolygon\"}", List.of(), List.of(), List.of(), List.of());
+			CORRECTION.parts(), 5, Set.of())), Set.of()), "{\"type\":\"MultiPolygon\"}", List.of(), List.of(), List.of(),
+			new HousingBreakdownDto(List.of(), List.of()), List.of());
 	private static final String BODY = "{\"kind\":\"DISTRIBUTION\",\"outside\":5,\"reason\":\"Vu sur place\",\"parts\":[{\"territoryId\":\"%s\",\"housingCount\":30}]}"
 			.formatted(UUID.randomUUID());
 

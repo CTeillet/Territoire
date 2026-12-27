@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import HousingControlPage from "@/app/(app)/territoires/logements/page";
 import { HousingControl } from "@/models/housing";
+import { readHousingReview, saveHousingReview } from "@/lib/housing-review";
 import { jsonResponse, mockApi, renderWithStore } from "../test-utils";
 import {
   housingCorrection,
@@ -55,6 +56,7 @@ describe("Contrôle des logements", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     push.mockClear();
+    sessionStorage.clear();
   });
 
   it("liste les bâtiments à répartir, avec leurs adresses et leurs territoires", async () => {
@@ -155,6 +157,65 @@ describe("Contrôle des logements", () => {
       screen.getByRole("checkbox", { name: /à plus de 25 m/ })
     );
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("filtre selon ce que disent les sources et reprend au même endroit", async () => {
+    const groups = [
+      housingGroup({ id: "g0", insights: ["PROPOSAL", "CONTRADICTION"] }),
+      housingGroup({ id: "g1", insights: ["HYPOTHESIS"] }),
+      housingGroup({ id: "g2", insights: ["PROPOSAL"], addresses: ["2 Quai"] }),
+      housingGroup({ id: "g3", insights: ["NO_DATA"] }),
+      housingGroup({
+        id: "g4",
+        correction: housingCorrection({ reviews: ["SOURCE_CHANGED"] }),
+      }),
+    ];
+    mockApi({ "GET /api/logements/controle": control({ shared: groups }) });
+    const { unmount } = renderWithStore(<HousingControlPage />);
+    expect(await screen.findByText("Hypothèse")).toBeInTheDocument();
+    expect(screen.getByText("Sans données")).toBeInTheDocument();
+    expect(screen.getByText("À revoir")).toBeInTheDocument();
+
+    const filter = () => screen.getByRole("combobox", { name: "Filtrer" });
+    await userEvent.click(filter());
+    for (const name of [
+      "Tous les bâtiments (5)",
+      "Avec hypothèse (1)",
+      "Avec contradiction (1)",
+      "Sans données complémentaires (1)",
+      "Correction à revoir (1)",
+    ])
+      expect(screen.getByRole("option", { name })).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("option", { name: "Avec proposition (2)" })
+    );
+    expect(screen.getByText("2 bâtiments, 24 logements")).toBeInTheDocument();
+    expect(readHousingReview()).toMatchObject({
+      filter: "PROPOSAL",
+      ids: ["g0", "g2"],
+      last: null,
+    });
+
+    // Fiche ouverte puis traitée : le bâtiment n'est plus à répartir
+    saveHousingReview({ ...readHousingReview()!, last: "g0" });
+    unmount();
+    mockApi({
+      "GET /api/logements/controle": control({ shared: groups.slice(1) }),
+    });
+    renderWithStore(<HousingControlPage />);
+    expect(await screen.findByText("2 Quai")).toBeInTheDocument();
+    expect(filter()).toHaveTextContent("Avec proposition (1)");
+    expect(screen.getByText("2 Quai").closest("li")).toHaveAttribute(
+      "aria-current",
+      "true"
+    );
+
+    // Pas de filtre là où il n'y a rien à répartir
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Hors territoire (1)" })
+    );
+    expect(screen.queryByRole("combobox", { name: "Filtrer" })).toBeNull();
+    expect(screen.getByText(/à 12 m/)).toBeInTheDocument();
   });
 
   it("montre 50 bâtiments à la fois", async () => {

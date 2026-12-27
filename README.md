@@ -222,9 +222,9 @@ Une répartition proposée par l'application n'est jamais comptée avant d'avoir
 - **Arcep** (Ma connexion internet) : locaux de chaque adresse, logements et professionnels confondus ;
 - **Enedis** : compteurs résidentiels de chaque adresse, à partir de dix. Un indice, jamais une proposition. Aucune consommation n'est gardée.
 
-Une source ne donne une proposition que si son total est exactement celui du bâtiment, si chaque construction ou adresse habitée est dans un seul territoire et propre à ce bâtiment, si rien n'y manque et si aucune autre source ne la contredit : elle la contredit en situant des logements là où la proposition n'en met pas, ou en y dépassant sa part de plus de 5 % (et d'au moins deux logements). Sinon, c'est une hypothèse, montrée avec ce qui la bloque. Rien n'est partagé selon les surfaces. Les adresses se rapprochent par leur clé officielle, sinon par un libellé unique dans la commune (« 36 B » n'est pas « 36 »).
+Une source ne donne une proposition que si son total est exactement celui du bâtiment, si chaque construction ou adresse habitée est dans un seul territoire et propre à ce bâtiment, si rien n'y manque et si aucune autre source ne la contredit : elle la contredit en situant des logements là où la proposition n'en met pas, ou en y dépassant sa part de plus de 5 % (et d'au moins deux logements). Sinon, c'est une hypothèse, montrée avec les conditions remplies et ce qui la bloque ; elle peut être partielle, le reste demeurant à répartir. Une construction sous le seuil qui ne touche qu'un territoire y est située à titre d'hypothèse seulement, sans pouvoir contredire une autre source. Rien n'est partagé selon les surfaces. Les adresses se rapprochent par leur clé officielle, sinon par un libellé unique dans la commune (« 36 B » n'est pas « 36 »).
 
-Tout se fait sur la fiche du bâtiment, ouverte depuis « Contrôle des logements » : carte, sources, propositions, saisie et historique. Les corrections à revoir ou à rattacher y ont leur onglet.
+Tout se fait sur la fiche du bâtiment, ouverte depuis « Contrôle des logements » : carte, comparaison des sources, détail par construction et par adresse (avec les années d'Enedis), propositions, saisie et historique. La liste se filtre : avec proposition, avec hypothèse, avec contradiction, sans données complémentaires, correction à revoir. D'une fiche, on passe au bâtiment suivant de la liste filtrée ; au retour, elle reprend au même endroit. Les corrections à revoir ou à rattacher y ont leur onglet.
 
 Pendant le dessin d'un pâté (administrateurs et superviseurs), l'effet sur ce nombre s'affiche dès trois points, sans rien enregistrer : total avant et après, bâtiments concernés colorés sur la carte, territoires voisins touchés, médiane des autres territoires de la ville à l'estimation complète. Le pâté fermé reste modifiable jusqu'à « Enregistrer le pâté » ; une suppression montre le même aperçu avant sa confirmation. Sans données de logements, le dessin marche de la même façon, sans aperçu. Un tracé vide ou qui se croise est refusé.
 
@@ -268,7 +268,7 @@ for debut in $(seq 0 5000 $((total - 1))); do curl -fsS "$ign&COUNT=5000&STARTIN
 logements charger --source=ign --fichier=/logements/ign.json --millesime=2026-12 --communes=$communes
 ```
 
-Un fichier incomplet est refusé. Des données BDNB chargées avant la migration V14 n'ont pas le détail des constructions : recharger le même fichier et l'activer.
+Un fichier incomplet est refusé. Paramètres > Réglages > « Sources des logements » montre le millésime actif de chaque source, sa date d'import, son nombre d'enregistrements et son état. Des données BDNB chargées avant la migration V14 n'ont pas le détail des constructions : recharger le même fichier et l'activer.
 
 En local, la même commande passe par le jar : `java -jar target/territoire-back-0.0.1-SNAPSHOT.jar logements lister`, avec `SPRING_PROFILES_ACTIVE=local`. Les tables sont celles des migrations V11 et V14 (données) et V13 (corrections, jamais touchées par ces commandes), en Lambert-93 (métropole seulement) ; elles font partie des sauvegardes, d'où l'intérêt de ne charger que les communes utiles.
 

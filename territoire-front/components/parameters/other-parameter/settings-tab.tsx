@@ -1,5 +1,6 @@
 import { PublishersCountSection } from "@/components/parameters/other-parameter/publishers-count-section";
 import { HousingSection } from "@/components/parameters/other-parameter/housing-section";
+import { HousingSources } from "@/components/parameters/other-parameter/housing-sources";
 import { DurationsSection } from "@/components/parameters/other-parameter/durations-section";
 import { LateReminderMessage } from "@/components/parameters/other-parameter/late-reminder-message";
 import { LateReportSection } from "@/components/parameters/other-parameter/late-report-section";
@@ -21,6 +22,9 @@ export default function SettingsTab() {
         </ParameterItem>
         <ParameterItem title="Estimation des logements">
           <HousingSection />
+        </ParameterItem>
+        <ParameterItem title="Sources des logements">
+          <HousingSources />
         </ParameterItem>
       </ParameterGroup>
 

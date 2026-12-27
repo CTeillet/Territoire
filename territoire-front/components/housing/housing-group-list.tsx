@@ -1,23 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { HousingAddresses } from "@/components/housing/housing-addresses";
+import {
+  groupStates,
+  HousingStateBadge,
+} from "@/components/housing/housing-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { textLink } from "@/components/shared/tones";
+import { housingBuildingUrl } from "@/lib/housing-review";
+import { cn } from "@/lib/utils";
 import { correctionText, HousingGroup, positionText } from "@/models/housing";
 
 const PAGE_SIZE = 50;
-const correctionBadge = ({ correction }: HousingGroup) => {
-  if (!correction) return null;
-  if (correction.reviews.length > 0)
-    return <Badge variant="warning">À revoir</Badge>;
-  if (correction.kind === "EXCLUSION")
-    return <Badge variant="neutral">Exclu</Badge>;
-  return <Badge variant="success">Corrigé</Badge>;
-};
-
 const plural = (count: number, singular: string, many = `${singular}s`) =>
   `${count.toLocaleString("fr-FR")} ${count > 1 ? many : singular}`;
 
@@ -37,9 +34,26 @@ const position = (
     ? `à ${territory.distanceMeters} m`
     : positionText(territory);
 
-function HousingGroupItem({ group }: { group: HousingGroup }) {
+function HousingGroupItem({
+  group,
+  resumed,
+}: {
+  group: HousingGroup;
+  resumed: boolean;
+}) {
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (resumed) ref.current?.scrollIntoView?.({ block: "center" });
+  }, [resumed]);
   return (
-    <li className="flex flex-col gap-1 py-3 text-sm">
+    <li
+      ref={ref}
+      aria-current={resumed || undefined}
+      className={cn(
+        "flex flex-col gap-1 py-3 text-sm",
+        resumed && "-mx-2 rounded-md bg-muted px-2"
+      )}
+    >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           {group.addresses.length > 0 ? (
@@ -49,7 +63,9 @@ function HousingGroupItem({ group }: { group: HousingGroup }) {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {correctionBadge(group)}
+          {groupStates(group).map((state) => (
+            <HousingStateBadge key={state} state={state} />
+          ))}
           <Badge variant={group.housingCount === null ? "neutral" : "info"}>
             {countLabel(group)}
           </Badge>
@@ -72,7 +88,7 @@ function HousingGroupItem({ group }: { group: HousingGroup }) {
       {group.correction && <p>{correctionText(group.correction)}</p>}
       <p>
         <Link
-          href={`/territoires/logements/${encodeURIComponent(group.id)}`}
+          href={housingBuildingUrl(group.id)}
           className={textLink}
           aria-label={`Voir le bâtiment ${group.addresses[0] ?? group.id}`}
         >
@@ -93,15 +109,23 @@ function HousingGroupItem({ group }: { group: HousingGroup }) {
   );
 }
 
-/** Bâtiments avec leurs adresses, leur nombre de logements et leurs territoires, 50 à la fois. */
+/**
+ * Bâtiments avec leurs adresses, leur nombre de logements et leurs territoires, 50 à la fois. `resumeId` : bâtiment à
+ * ramener à l'écran, au retour de sa fiche.
+ */
 export function HousingGroupList({
   groups,
   emptyMessage,
+  resumeId = null,
 }: {
   groups: HousingGroup[];
   emptyMessage: string;
+  resumeId?: string | null;
 }) {
-  const [shown, setShown] = useState(PAGE_SIZE);
+  const [shown, setShown] = useState(() => {
+    const index = groups.findIndex(({ id }) => id === resumeId);
+    return PAGE_SIZE * Math.max(1, Math.ceil((index + 1) / PAGE_SIZE));
+  });
   if (groups.length === 0) {
     return <p className="text-sm text-muted-foreground">{emptyMessage}</p>;
   }
@@ -109,7 +133,11 @@ export function HousingGroupList({
     <>
       <ul className="divide-y">
         {groups.slice(0, shown).map((group) => (
-          <HousingGroupItem key={group.id} group={group} />
+          <HousingGroupItem
+            key={group.id}
+            group={group}
+            resumed={group.id === resumeId}
+          />
         ))}
       </ul>
       {groups.length > shown && (

@@ -10,6 +10,7 @@ import com.teillet.territoire.dto.HousingMoveRequestDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
 import com.teillet.territoire.dto.HousingPreviewDto;
 import com.teillet.territoire.dto.HousingPreviewRequestDto;
+import com.teillet.territoire.dto.HousingSourceStatusDto;
 import com.teillet.territoire.enums.AuditAction;
 import com.teillet.territoire.record.HousingCorrection;
 import com.teillet.territoire.service.IHousingCorrectionService;
@@ -65,6 +66,13 @@ public class HousingController {
 	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
 	public ResponseEntity<HousingPreviewDto> preview(@PathVariable UUID territoryId, @RequestBody HousingPreviewRequestDto request) {
 		return housingEstimateService.preview(territoryId, request).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	/** Sources chargées et leur état (Paramètres > Réglages). */
+	@GetMapping("/sources")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public List<HousingSourceStatusDto> getSources() {
+		return housingEstimateService.getSources();
 	}
 
 	@GetMapping("/controle")

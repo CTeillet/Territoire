@@ -90,6 +90,14 @@ export interface HousingCorrection {
   gone: string[];
 }
 
+/** Ce que les sources apportent à un bâtiment à répartir (cf. HousingInsight). */
+export type HousingInsight =
+  "PROPOSAL" | "HYPOTHESIS" | "CONTRADICTION" | "UNLOCATED" | "NO_DATA";
+
+/** Ce qu'il faut pour qu'une répartition soit proposée (cf. HousingCondition). */
+export type HousingCondition =
+  "TOTAL" | "COMPLETE" | "LOCATED" | "OWN" | "PROPOSABLE" | "AGREEMENT";
+
 /** Répartition proposée par une source, à valider à la main. */
 export interface HousingHypothesis {
   origin: HousingOrigin;
@@ -99,7 +107,65 @@ export interface HousingHypothesis {
   outside: number;
   remainder: number;
   reliability: HousingReliability;
-  conflicts: string[];
+  /** Toutes les conditions sont remplies ; sinon, à consulter seulement. */
+  proposal: boolean;
+  /** `problems` vide : condition remplie. */
+  conditions: { condition: HousingCondition; problems: string[] }[];
+}
+
+export type HousingSourceCode = "BDNB" | "IGN" | "ARCEP" | "ENEDIS";
+
+/** Ce que dit une source d'un bâtiment. */
+export interface HousingSourceValue {
+  source: HousingSourceCode;
+  name: string;
+  /** null si la source n'est pas chargée. */
+  vintage: string | null;
+  loadedAt: string | null;
+  /** null si elle n'en dit rien. */
+  housingCount: number | null;
+  /** null pour la BDNB, qui ne donne pas de répartition. */
+  reading: {
+    total: number | null;
+    parts: HousingPart[];
+    outside: number;
+    unassigned: number;
+  } | null;
+}
+
+/** Détail par construction et par adresse (cf. HousingBreakdownDto). `place` null : ne peut pas être situé. */
+export interface HousingBreakdown {
+  constructions: {
+    id: string;
+    addresses: string[];
+    housingCount: number | null;
+    place: string | null;
+    notes: string[];
+  }[];
+  addresses: {
+    label: string;
+    arcep: number | null;
+    enedis: number | null;
+    place: string | null;
+    notes: string[];
+    history: { year: string; housingCount: number }[];
+  }[];
+}
+
+export type HousingSourceState = "ACTIVE" | "OUTDATED" | "LOADED" | "MISSING";
+
+/** Source chargée ou non (cf. HousingSourceStatusDto). */
+export interface HousingSourceStatus {
+  source: HousingSourceCode;
+  name: string;
+  state: HousingSourceState;
+  vintage: string | null;
+  loadedAt: string | null;
+  perimeter: string | null;
+  records: number | null;
+  rejects: number | null;
+  /** Millésime d'un import plus récent qui n'est pas activé. */
+  pending: string | null;
 }
 
 /** Groupe de bâtiments de la BDNB et territoires concernés (cf. HousingGroupDto). */
@@ -122,6 +188,7 @@ export interface HousingGroup {
     distanceMeters: number;
   }[];
   correction: HousingCorrection | null;
+  insights: HousingInsight[];
 }
 
 /** Tout ce qui permet de décider pour un bâtiment (cf. HousingGroupDetailDto). */
@@ -131,13 +198,9 @@ export interface HousingGroupDetail {
   territories: (HousingGroup["territories"][number] & {
     geometry: Geometry;
   })[];
-  sources: {
-    name: string;
-    vintage: string;
-    loadedAt: string;
-    housingCount: number | null;
-  }[];
+  sources: HousingSourceValue[];
   hypotheses: HousingHypothesis[];
+  breakdown: HousingBreakdown;
   history: HousingCorrection[];
 }
 
@@ -203,6 +266,62 @@ export const HOUSING_ORIGIN: Record<HousingOrigin, string> = {
   IGN: "Constructions (IGN)",
   ARCEP: "Adresses (Arcep)",
   ENEDIS: "Compteurs (Enedis)",
+};
+
+/** Une condition se dit autrement selon qu'elle est remplie ou non : « ✗ Aucune contradiction » se lirait mal. */
+export const HOUSING_CONDITION: Record<
+  HousingCondition,
+  { met: string; unmet: string }
+> = {
+  TOTAL: { met: "Total exact", unmet: "Total différent" },
+  COMPLETE: { met: "Source complète", unmet: "Source incomplète" },
+  LOCATED: {
+    met: "Chaque logement est dans un seul territoire",
+    unmet: "Des logements ne sont pas situés avec certitude",
+  },
+  OWN: {
+    met: "Rien de partagé avec un autre bâtiment",
+    unmet: "Partage avec un autre bâtiment",
+  },
+  PROPOSABLE: {
+    met: "Source suffisante à elle seule",
+    unmet: "Source insuffisante à elle seule",
+  },
+  AGREEMENT: {
+    met: "Aucune contradiction avec une autre source",
+    unmet: "Contredite par une autre source",
+  },
+};
+
+export const HOUSING_SOURCE_STATE: Record<
+  HousingSourceState,
+  { label: string; tone: Tone }
+> = {
+  ACTIVE: { label: "Disponible", tone: "success" },
+  OUTDATED: { label: "À recharger", tone: "warning" },
+  LOADED: { label: "Non activée", tone: "warning" },
+  MISSING: { label: "Non chargée", tone: "neutral" },
+};
+
+export type HousingFilter =
+  "ALL" | "PROPOSAL" | "HYPOTHESIS" | "CONTRADICTION" | "NO_DATA" | "REVIEW";
+
+export const HOUSING_FILTER: Record<HousingFilter, string> = {
+  ALL: "Tous les bâtiments",
+  PROPOSAL: "Avec proposition",
+  HYPOTHESIS: "Avec hypothèse",
+  CONTRADICTION: "Avec contradiction",
+  NO_DATA: "Sans données complémentaires",
+  REVIEW: "Correction à revoir",
+};
+
+export const matchesHousingFilter = (
+  { insights, correction }: HousingGroup,
+  filter: HousingFilter
+) => {
+  if (filter === "ALL") return true;
+  if (filter === "REVIEW") return (correction?.reviews.length ?? 0) > 0;
+  return insights.includes(filter);
 };
 
 /** « 1 logement », « 1 200 logements ». */

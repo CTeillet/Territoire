@@ -7,12 +7,17 @@ import {
   correctionText,
   HousingGroup,
   HousingGroupDetail,
+  HousingHypothesis,
+  HousingSourceCode,
+  HousingSourceValue,
 } from "@/models/housing";
 import { jsonResponse, mockApi, renderWithStore } from "../test-utils";
+import { readHousingReview, saveHousingReview } from "@/lib/housing-review";
 import { housingCorrection, housingGroup } from "../mocks/housing";
 
 const push = vi.fn();
-const router = { push };
+const replace = vi.fn();
+const router = { push, replace };
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useParams: () => ({ batiment: "bdnb-bg-1" }),
@@ -31,6 +36,38 @@ const near = (id: string, name: string, coveragePercent: number) => ({
   name,
   coveragePercent,
   geometry,
+});
+
+const source = (
+  code: HousingSourceCode,
+  housingCount: number | null,
+  extra: Partial<HousingSourceValue> = {}
+): HousingSourceValue => ({
+  source: code,
+  name: code,
+  vintage: "2026",
+  loadedAt: "2026-12-27T10:00:00Z",
+  housingCount,
+  reading: null,
+  ...extra,
+});
+
+const hypothesis = (
+  extra: Partial<HousingHypothesis> = {}
+): HousingHypothesis => ({
+  origin: "IGN",
+  vintage: "2026-12",
+  total: 40,
+  parts: [{ territoryId: "t1", territoryName: "R-12", housingCount: 40 }],
+  outside: 0,
+  remainder: 0,
+  reliability: "HIGH",
+  proposal: true,
+  conditions: [
+    { condition: "TOTAL", problems: [] },
+    { condition: "AGREEMENT", problems: [] },
+  ],
+  ...extra,
 });
 
 const detail = (
@@ -52,14 +89,11 @@ const detail = (
     { ...near("t6", "B-06", 0), distanceMeters: 60 },
   ],
   sources: [
-    {
-      name: "BDNB",
-      vintage: "2026-02.b",
-      loadedAt: "2026-12-27T10:00:00Z",
-      housingCount: 40,
-    },
+    source("BDNB", 40),
+    source("IGN", null, { vintage: null, loadedAt: null }),
   ],
   hypotheses: [],
+  breakdown: { constructions: [], addresses: [] },
   history: [],
   ...extra,
 });
@@ -100,6 +134,8 @@ describe("Fiche d'un bâtiment", () => {
     vi.mocked(toast.success).mockClear();
     vi.mocked(toast.error).mockClear();
     push.mockClear();
+    replace.mockClear();
+    sessionStorage.clear();
   });
 
   it("répartit les logements en montrant le reste à attribuer", async () => {
@@ -216,18 +252,23 @@ describe("Fiche d'un bâtiment", () => {
         {},
         {
           hypotheses: [
-            {
+            hypothesis({
               origin: "OUTLINE",
               vintage: null,
-              total: 40,
-              parts: [
-                { territoryId: "t1", territoryName: "R-12", housingCount: 40 },
+              proposal: false,
+              conditions: [
+                { condition: "TOTAL", problems: [] },
+                {
+                  condition: "AGREEMENT",
+                  problems: [
+                    "Une autre source dit autre chose",
+                    "Deux",
+                    "Trois",
+                    "Quatre",
+                  ],
+                },
               ],
-              outside: 0,
-              remainder: 0,
-              reliability: "HIGH",
-              conflicts: ["Une autre source dit autre chose"],
-            },
+            }),
           ],
         }
       ),
@@ -239,8 +280,19 @@ describe("Fiche d'un bâtiment", () => {
     expect(
       screen.getByText("Une autre source dit autre chose")
     ).toBeInTheDocument();
+    expect(screen.getByText("Contradiction")).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 condition non remplie sur 2/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Quatre")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "et 1 autre" }));
+    expect(screen.getByText("Quatre")).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Reprendre dans la correction" })
+      screen.getByRole("button", { name: /Reprendre dans la correction/ })
+    );
+    expect(screen.getByText(/comme une saisie manuelle/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Motif")).toHaveValue(
+      "Hypothèse reprise : tracé des territoires"
     );
     expect(screen.getByLabelText("R-12")).toHaveValue(40);
     expect(api.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
@@ -249,6 +301,161 @@ describe("Fiche d'un bâtiment", () => {
     await userEvent.click(save());
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(bodyOf(api, "PUT").origin).toBe("OUTLINE");
+  });
+
+  it("compare les sources et détaille constructions et adresses", async () => {
+    const parts = [
+      { territoryId: "t1", territoryName: "R-12", housingCount: 25 },
+    ];
+    setup(
+      detail(
+        {
+          insights: ["PROPOSAL"],
+          correction: housingCorrection({ outside: 3, remainder: 2 }),
+        },
+        {
+          sources: [
+            source("BDNB", 40),
+            source("IGN", 38, {
+              reading: { total: 38, parts, outside: 0, unassigned: 13 },
+            }),
+            source("ARCEP", null, {
+              reading: { total: null, parts: [], outside: 0, unassigned: 0 },
+            }),
+            source("ENEDIS", null, { vintage: null }),
+          ],
+          hypotheses: [hypothesis()],
+          breakdown: {
+            constructions: [
+              {
+                id: "c1",
+                addresses: ["1 Rue Haute"],
+                housingCount: 25,
+                place: "R-12",
+                notes: [],
+              },
+              {
+                id: "c2",
+                addresses: [],
+                housingCount: null,
+                place: null,
+                notes: ["emprise fictive"],
+              },
+            ],
+            addresses: [
+              {
+                label: "3 Rue Haute",
+                arcep: null,
+                enedis: 12,
+                place: "Hors territoire",
+                notes: [],
+                history: [
+                  { year: "2025", housingCount: 12 },
+                  { year: "2024", housingCount: 11 },
+                ],
+              },
+            ],
+          },
+        }
+      )
+    );
+    const table = await screen.findByRole("table", {
+      name: "Comparaison des sources",
+    });
+    const row = (name: RegExp) =>
+      within(within(table).getByRole("row", { name }))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(row(/^Total/)).toEqual(["Total", "40", "38", "Inconnu", "–", "40"]);
+    expect(row(/^Écart/).slice(1)).toEqual(["–", "−2", "–", "–", "0"]);
+    expect(row(/^R-12/).slice(1)).toEqual(["–", "25", "–", "–", "20"]);
+    expect(row(/^Hors/).at(-1)).toBe("3");
+    expect(row(/^Non situés/).slice(1)).toEqual(["–", "13", "–", "–", "2"]);
+    expect(within(table).getByText("Non chargée")).toBeInTheDocument();
+
+    expect(screen.getByText("Détail par construction (2)")).toBeInTheDocument();
+    expect(screen.getByText("Non situé · emprise fictive")).toBeInTheDocument();
+    expect(
+      screen.getByText("Arcep : inconnu · Enedis : 12")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Enedis par année : 2025 : 12, 2024 : 11")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Toutes les conditions sont remplies.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Corrigé")).toBeInTheDocument();
+    expect(screen.getAllByText("Proposition")).toHaveLength(2);
+  });
+
+  it("enregistre une répartition partielle et passe au bâtiment suivant", async () => {
+    saveHousingReview({
+      category: "shared",
+      filter: "HYPOTHESIS",
+      search: "",
+      ids: ["g0", "bdnb-bg-1", "g/2"],
+      last: null,
+    });
+    const api = setup(
+      detail(
+        { housingCount: 610, insights: ["HYPOTHESIS"] },
+        {
+          hypotheses: [
+            hypothesis({
+              total: 610,
+              parts: [
+                { territoryId: "t1", territoryName: "R-12", housingCount: 300 },
+                { territoryId: "t2", territoryName: "A-01", housingCount: 132 },
+              ],
+              remainder: 178,
+              proposal: false,
+              conditions: [
+                { condition: "TOTAL", problems: ["432 au lieu de 610"] },
+                { condition: "LOCATED", problems: ["Entrée 1", "Entrée 2"] },
+              ],
+            }),
+          ],
+        }
+      ),
+      { [`PUT ${URL}/correction`]: detail() }
+    );
+    expect(await screen.findByText("2 sur 3")).toBeInTheDocument();
+    expect(readHousingReview()?.last).toBe("bdnb-bg-1");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Reprendre dans la correction/ })
+    );
+    expect(
+      screen.getByText("Attribués : 432 sur 610 logements")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Reste à attribuer : 178 logements")
+    ).toBeInTheDocument();
+    expect(
+      api.mock.calls.some(([, init]) => init?.method === "PUT"),
+      "rien avant validation"
+    ).toBe(false);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Enregistrer et passer au suivant" })
+    );
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith("/territoires/logements/g%2F2")
+    );
+    expect(bodyOf(api, "PUT")).toMatchObject({ total: 610, outside: 0 });
+    await userEvent.click(screen.getByRole("button", { name: "Précédent" }));
+    expect(replace).toHaveBeenLastCalledWith("/territoires/logements/g0");
+  });
+
+  it.each([
+    [{ placement: "ASSIGNED" as const }, /Compté en entier/],
+    [{ placement: "NEARBY" as const }, /Hors de tout territoire : rien/],
+    [{ insights: ["NO_DATA" as const] }, /Aucune donnée complémentaire/],
+    [{ insights: ["UNLOCATED" as const] }, /aucun logement ne peut être situé/],
+    [{}, /Aucune répartition proposée/],
+  ])("dit pourquoi rien n'est proposé (%j)", async (group, message) => {
+    setup(detail(group));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suivant" })).toBeNull();
   });
 
   it("montre ce qui a changé, confirme ou retire la correction", async () => {

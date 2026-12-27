@@ -1,12 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { HousingAddresses } from "@/components/housing/housing-addresses";
+import {
+  groupStates,
+  HousingStateBadge,
+} from "@/components/housing/housing-badges";
+import { HousingBreakdown } from "@/components/housing/housing-breakdown";
 import { HousingCorrectionForm } from "@/components/housing/housing-correction-form";
+import { HousingHypothesisCard } from "@/components/housing/housing-hypothesis-card";
+import { HousingSourcesTable } from "@/components/housing/housing-sources-table";
 import { Notice } from "@/components/shared/notice";
 import {
   EmptyState,
@@ -34,11 +41,15 @@ import {
   withdrawHousingCorrection,
 } from "@/lib/housing-api";
 import {
+  housingBuildingUrl,
+  housingReviewPosition,
+  readHousingReview,
+  saveHousingReview,
+} from "@/lib/housing-review";
+import {
   closeTerritories,
   correctionText,
-  distributionText,
   HOUSING_ORIGIN,
-  HOUSING_RELIABILITY,
   HOUSING_REVIEW,
   HousingCorrection,
   HousingGroupDetail,
@@ -89,10 +100,32 @@ function CorrectionSummary({ correction }: { correction: HousingCorrection }) {
   );
 }
 
+/** Pourquoi il n'y a aucune répartition à montrer, null s'il y en a. */
+function nothingToShow({
+  group,
+  hypotheses,
+}: HousingGroupDetail): string | null {
+  if (group.placement === "ASSIGNED")
+    return "Compté en entier dans son territoire : rien à répartir.";
+  if (group.placement === "NEARBY" || group.placement === "FAR")
+    return "Hors de tout territoire : rien à répartir.";
+  if (hypotheses.length > 0) return null;
+  if (group.insights.includes("NO_DATA"))
+    return "Aucune donnée complémentaire : ni l'IGN, ni l'Arcep, ni Enedis ne donnent de nombre pour ce bâtiment.";
+  if (group.insights.includes("UNLOCATED"))
+    return "Aucune proposition : les sources ont des nombres, mais aucun logement ne peut être situé dans un seul territoire. Le détail ci-dessus dit pourquoi.";
+  return "Aucune répartition proposée pour ce bâtiment.";
+}
+
 /** Fiche d'un bâtiment : où il est, ce que disent les sources, et ce qui a été décidé à la main. */
 export default function HousingBuildingPage() {
   const { batiment } = useParams<{ batiment: string }>();
   const groupId = decodeURIComponent(batiment);
+  // Un bâtiment à l'autre : tout repart de zéro
+  return <HousingBuilding key={groupId} groupId={groupId} />;
+}
+
+function HousingBuilding({ groupId }: { groupId: string }) {
   const router = useRouter();
   const { isAuthenticated, user } = useAuth();
   const allowed = isAuthenticated && canManageSettings(user?.role);
@@ -101,6 +134,15 @@ export default function HousingBuildingPage() {
   const [hypothesis, setHypothesis] = useState<HousingHypothesis | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [position] = useState(() => housingReviewPosition(groupId));
+  const formCard = useRef<HTMLDivElement>(null);
+
+  // Pour reprendre la liste à cet endroit
+  useEffect(() => {
+    const review = readHousingReview();
+    if (review?.ids.includes(groupId))
+      saveHousingReview({ ...review, last: groupId });
+  }, [groupId]);
 
   useEffect(() => {
     if (!isAuthenticated) router.push("/login");
@@ -140,10 +182,18 @@ export default function HousingBuildingPage() {
     );
   }
 
-  const { group, sources, hypotheses, history } = detail;
+  const { group, sources, hypotheses, breakdown, history } = detail;
   const { correction } = group;
+  const nothing = nothingToShow(detail);
 
-  const onSaved = (result: HousingGroupDetail) => {
+  // Remplace la fiche dans l'historique : « Retour » ramène à la liste
+  const open = (id: string) => router.replace(housingBuildingUrl(id));
+
+  const onSaved = (result: HousingGroupDetail, goNext = false) => {
+    if (goNext && position?.next) {
+      open(position.next);
+      return;
+    }
     setDetail(result);
     setHypothesis(null);
   };
@@ -197,9 +247,46 @@ export default function HousingBuildingPage() {
           )
         }
         back={BACK}
+        actions={
+          position && (
+            <>
+              <span className="text-sm text-muted-foreground">
+                {position.index + 1} sur {position.count}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!position.previous}
+                onClick={() => open(position.previous!)}
+              >
+                <ChevronLeft aria-hidden="true" />
+                Précédent
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!position.next}
+                onClick={() => open(position.next!)}
+              >
+                Suivant
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </>
+          )
+        }
       />
+      <div className="flex flex-wrap gap-2">
+        {groupStates(group).map((state) => (
+          <HousingStateBadge key={state} state={state} />
+        ))}
+        <Badge variant={group.housingCount === null ? "neutral" : "info"}>
+          {group.housingCount === null
+            ? "Nombre inconnu"
+            : housingLabel(group.housingCount)}
+        </Badge>
+      </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 *:min-w-0">
         <Card>
           <CardHeader>
             <CardTitle>Emplacement</CardTitle>
@@ -238,66 +325,28 @@ export default function HousingBuildingPage() {
               <CardTitle>Sources et propositions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {sources.map((source) => (
-                <div
-                  key={source.name}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
-                >
-                  <span>
-                    {source.name} {source.vintage}{" "}
-                    <span className="text-muted-foreground">
-                      (chargée le {formatDate(source.loadedAt)})
-                    </span>
-                  </span>
-                  <Badge
-                    variant={source.housingCount === null ? "neutral" : "info"}
-                  >
-                    {source.housingCount === null
-                      ? "Nombre inconnu"
-                      : housingLabel(source.housingCount)}
-                  </Badge>
-                </div>
-              ))}
-              {hypotheses.map((item) => {
-                const reliability = HOUSING_RELIABILITY[item.reliability];
-                return (
-                  <div
+              <HousingSourcesTable sources={sources} correction={correction} />
+              <HousingBreakdown breakdown={breakdown} />
+              {nothing ? (
+                <p className="text-sm text-muted-foreground">{nothing}</p>
+              ) : (
+                hypotheses.map((item) => (
+                  <HousingHypothesisCard
                     key={item.origin}
-                    className="space-y-2 rounded-md border p-3 text-sm"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">
-                        {HOUSING_ORIGIN[item.origin]} {item.vintage}
-                      </span>
-                      <Badge variant={reliability.tone}>
-                        {reliability.label}
-                      </Badge>
-                    </div>
-                    <p>{distributionText(item)}</p>
-                    {item.conflicts.map((conflict) => (
-                      <Notice key={conflict} tone="warning">
-                        {conflict}
-                      </Notice>
-                    ))}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setHypothesis(item)}
-                    >
-                      Reprendre dans la correction
-                    </Button>
-                  </div>
-                );
-              })}
-              {hypotheses.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                  Aucune répartition proposée pour ce bâtiment.
-                </p>
+                    hypothesis={item}
+                    onUse={() => {
+                      setHypothesis(item);
+                      formCard.current?.scrollIntoView?.({
+                        behavior: "smooth",
+                      });
+                    }}
+                  />
+                ))
               )}
             </CardContent>
           </Card>
 
-          <Card>
+          <Card ref={formCard} className="scroll-mt-20">
             <CardHeader>
               <CardTitle>Correction manuelle</CardTitle>
             </CardHeader>
@@ -358,14 +407,17 @@ export default function HousingBuildingPage() {
               )}
               {hypothesis && (
                 <Notice>
-                  Proposition reprise ci-dessous : elle ne compte qu&apos;une
-                  fois enregistrée.
+                  {hypothesis.proposal ? "Proposition" : "Hypothèse"} reprise
+                  ci-dessous : elle ne compte qu&apos;une fois enregistrée.
+                  {!hypothesis.proposal &&
+                    " Elle le sera comme une saisie manuelle."}
                 </Notice>
               )}
               <HousingCorrectionForm
                 key={`${correction?.id}-${hypothesis?.origin}`}
                 detail={detail}
                 hypothesis={hypothesis}
+                hasNext={Boolean(position?.next)}
                 onSaved={onSaved}
               />
             </CardContent>
