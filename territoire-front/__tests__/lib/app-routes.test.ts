@@ -33,6 +33,11 @@ describe("Organisation des pages sur téléphone", () => {
     expect(tabOf("/territoires/non-parcourus")).toBe("/plus");
     expect(tabOf("/territoires/impression")).toBe("/plus");
     expect(tabOf("/territoires/logements")).toBe("/plus");
+    expect(tabOf("/territoires/logements/g1")).toBe("/plus");
+    expect(parentOf("/territoires/logements/g1")).toBe(
+      "/territoires/logements"
+    );
+    expect(defaultTitleOf("/territoires/logements/g1")).toBe("Bâtiment");
     expect(tabOf("/campagnes")).toBe("/plus");
     expect(tabOf("/campagnes/c1")).toBe("/plus");
     expect(tabOf("/statistiques")).toBe("/plus");

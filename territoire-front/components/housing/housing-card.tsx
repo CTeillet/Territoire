@@ -21,6 +21,7 @@ import {
 import {
   HOUSING_RELIABILITY,
   HousingGroup,
+  housingLabel,
   HousingOverview,
   TerritoryHousing,
 } from "@/models/housing";
@@ -39,11 +40,15 @@ function remarks(housing: TerritoryHousing): string[] {
   const lines: string[] = [];
   if (housing.sharedBuildings > 0)
     lines.push(
-      `${buildings(housing.sharedBuildings)} à cheval sur plusieurs territoires (${housing.sharedHousing} logements en tout) : à répartir, rien n'en est compté ici.`
+      `${buildings(housing.sharedBuildings)} à cheval sur plusieurs territoires : ${housingLabel(housing.sharedHousing)} à répartir, non comptés ici.`
     );
   if (housing.overflowBuildings > 0)
     lines.push(
       `${buildings(housing.overflowBuildings)} en partie hors du territoire (${housing.overflowHousing} logements), à vérifier : non compté.`
+    );
+  if (housing.correctedHousing > 0)
+    lines.push(
+      `Dont ${housingLabel(housing.correctedHousing)} d'après une correction manuelle.`
     );
   if (housing.unknownToCheck > 0)
     lines.push(

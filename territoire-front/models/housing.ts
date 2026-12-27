@@ -1,3 +1,4 @@
+import { Geometry } from "geojson";
 import { Tone } from "@/components/shared/tones";
 
 /** Ce que vaut le nombre de logements d'un territoire (cf. HousingStatus). */
@@ -13,7 +14,7 @@ export interface TerritoryHousing {
   reliability: HousingReliability | null;
   /** Logements comptés avec certitude ; null si inconnu ou hors de l'estimation. */
   housingCount: number | null;
-  /** Résidences à cheval sur plusieurs territoires, et leur total (dont une partie seulement est ici). */
+  /** Résidences à cheval sur plusieurs territoires, et leurs logements restant à répartir. */
   sharedBuildings: number;
   sharedHousing: number;
   overflowBuildings: number;
@@ -21,6 +22,8 @@ export interface TerritoryHousing {
   unknownBuildings: number;
   unknownToCheck: number;
   zeroBuildings: number;
+  /** Logements comptés ici grâce à une correction manuelle. */
+  correctedHousing: number;
 }
 
 export interface HousingOverview {
@@ -39,7 +42,61 @@ export interface HousingOverview {
 }
 
 export type HousingPlacement =
-  "ASSIGNED" | "OVERFLOW" | "SHARED" | "NEARBY" | "BUSINESS" | "FAR";
+  | "ASSIGNED"
+  | "OVERFLOW"
+  | "SHARED"
+  | "NEARBY"
+  | "BUSINESS"
+  | "FAR"
+  | "DISTRIBUTED"
+  | "EXCLUDED";
+
+export type HousingCorrectionKind = "TOTAL" | "DISTRIBUTION" | "EXCLUSION";
+export type HousingOrigin = "MANUAL" | "OUTLINE";
+export type HousingReview =
+  "TOTAL_CHANGED" | "SHAPE_CHANGED" | "TERRITORIES_CHANGED" | "TERRITORY_GONE";
+
+export interface HousingPart {
+  territoryId: string;
+  territoryName: string;
+  housingCount: number;
+}
+
+/** Correction manuelle, en vigueur ou ancienne (cf. HousingCorrectionDto). */
+export interface HousingCorrection {
+  id: string;
+  kind: HousingCorrectionKind;
+  total: number | null;
+  /** Total de la source au moment de la décision. */
+  sourceTotal: number | null;
+  totalCorrected: boolean;
+  parts: HousingPart[];
+  outside: number;
+  /** null pour une ancienne correction. */
+  remainder: number | null;
+  reason: string;
+  origin: HousingOrigin;
+  author: string;
+  createdAt: string;
+  endedAt: string | null;
+  endedBy: string | null;
+  endReason: "REPLACED" | "WITHDRAWN" | "MOVED" | null;
+  reviews: HousingReview[];
+  /** Territoires de la répartition qui ne sont plus en service. */
+  gone: string[];
+}
+
+/** Répartition proposée par une source, à valider à la main. */
+export interface HousingHypothesis {
+  origin: HousingOrigin;
+  vintage: string | null;
+  total: number;
+  parts: HousingPart[];
+  outside: number;
+  remainder: number;
+  reliability: HousingReliability;
+  conflicts: string[];
+}
 
 /** Groupe de bâtiments de la BDNB et territoires concernés (cf. HousingGroupDto). */
 export interface HousingGroup {
@@ -60,6 +117,44 @@ export interface HousingGroup {
     coveragePercent: number;
     distanceMeters: number;
   }[];
+  correction: HousingCorrection | null;
+}
+
+/** Tout ce qui permet de décider pour un bâtiment (cf. HousingGroupDetailDto). */
+export interface HousingGroupDetail {
+  group: HousingGroup;
+  geometry: Geometry;
+  territories: (HousingGroup["territories"][number] & {
+    geometry: Geometry;
+  })[];
+  sources: {
+    name: string;
+    vintage: string;
+    loadedAt: string;
+    housingCount: number | null;
+  }[];
+  hypotheses: HousingHypothesis[];
+  history: HousingCorrection[];
+}
+
+/** Correction dont le bâtiment n'est plus dans la source, et bâtiments qui lui ressemblent. */
+export interface HousingSuspended {
+  groupId: string;
+  label: string | null;
+  correction: HousingCorrection;
+  candidates: HousingGroup[];
+}
+
+/** Correction à enregistrer (cf. HousingCorrectionRequestDto). */
+export interface HousingCorrectionRequest {
+  /** Correction en vigueur affichée, pour ne pas écraser celle d'un autre. */
+  expectedId: string | null;
+  kind: HousingCorrectionKind;
+  total: number | null;
+  outside: number;
+  parts: { territoryId: string; housingCount: number }[];
+  reason: string;
+  origin: HousingOrigin | null;
 }
 
 export interface HousingControl {
@@ -68,6 +163,10 @@ export interface HousingControl {
   overflow: HousingGroup[];
   nearby: HousingGroup[];
   business: HousingGroup[];
+  corrected: HousingGroup[];
+  /** Corrigés, mais changés depuis. */
+  review: HousingGroup[];
+  suspended: HousingSuspended[];
 }
 
 export interface HousingFarPage {
@@ -82,6 +181,70 @@ export interface HousingSettings {
   enabled: boolean;
   coveragePercent: number;
   nearbyMeters: number;
+}
+
+export const HOUSING_REVIEW: Record<HousingReview, string> = {
+  TOTAL_CHANGED: "Le nombre de logements de la source a changé.",
+  SHAPE_CHANGED: "L'emprise du bâtiment a changé.",
+  TERRITORIES_CHANGED: "Les territoires touchés ont changé.",
+  TERRITORY_GONE:
+    "Un territoire de la répartition n'est plus en service : ses logements restent à attribuer.",
+};
+
+export const HOUSING_ORIGIN: Record<HousingOrigin, string> = {
+  MANUAL: "Saisie manuelle",
+  OUTLINE: "Tracé des territoires",
+};
+
+/** « 1 logement », « 1 200 logements ». */
+export const housingLabel = (count: number) =>
+  `${count.toLocaleString("fr-FR")} ${count > 1 ? "logements" : "logement"}`;
+
+/** Où est le bâtiment par rapport à un territoire : part à l'intérieur, ou distance. */
+export const positionText = ({
+  coveragePercent,
+  distanceMeters,
+}: HousingGroup["territories"][number]) => {
+  if (coveragePercent > 0) return `${coveragePercent} %`;
+  return distanceMeters > 0 ? `à ${distanceMeters} m` : "moins de 1 %";
+};
+
+/** Au moins autant de territoires proposés d'office, touchés ou non. */
+const MIN_CLOSE = 5;
+
+/**
+ * Territoires à montrer d'office pour un bâtiment, l'API les triant du plus au moins concerné : tous ceux qu'il
+ * touche, sinon les plus proches. En ville, il y en a une vingtaine à moins de 200 m.
+ */
+export const closeTerritories = ({ territories }: HousingGroupDetail) =>
+  territories.filter(
+    (territory, index) => index < MIN_CLOSE || territory.distanceMeters === 0
+  );
+
+/** Décision d'une correction ou d'une proposition, en une ligne. */
+export function distributionText(distribution: {
+  parts: HousingPart[];
+  outside: number;
+  remainder: number | null;
+}): string {
+  return [
+    ...distribution.parts.map(
+      (part) => `${part.housingCount} au territoire ${part.territoryName}`
+    ),
+    distribution.outside > 0 && `${distribution.outside} hors territoire`,
+    distribution.remainder !== null &&
+      distribution.remainder > 0 &&
+      `${distribution.remainder} à attribuer`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+export function correctionText(correction: HousingCorrection): string {
+  if (correction.kind === "EXCLUSION") return "Exclu de l'estimation";
+  if (correction.kind === "TOTAL")
+    return `Total corrigé : ${housingLabel(correction.total ?? 0)}`;
+  return `${housingLabel(correction.total ?? 0)} : ${distributionText(correction)}`;
 }
 
 /** Mention affichée à côté du nombre ; aucune pour une estimation complète. */

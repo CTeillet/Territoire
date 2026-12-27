@@ -308,6 +308,7 @@ class HousingCorrectionIntegrationTest {
 		HousingCorrectionDto correction = correction("partage");
 		assertEquals(25, correction.remainder());
 		assertEquals(2, correction.parts().size(), "la décision reste lisible");
+		assertEquals(Set.of(east), correction.gone());
 		assertEquals(Set.of(HousingReview.TERRITORY_GONE, HousingReview.TERRITORIES_CHANGED), correction.reviews());
 		assertEquals(30, total(west).housingCount());
 

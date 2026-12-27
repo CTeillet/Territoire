@@ -21,18 +21,24 @@ import java.util.stream.Stream;
  * @param total       total retenu, null si inconnu (bâtiment exclu)
  * @param sourceTotal total de la source au moment de la décision
  * @param parts       parts décidées, y compris d'un territoire qui n'est plus en service
+ * @param gone        territoires de la répartition qui ne sont plus en service
  * @param remainder   null pour une ancienne correction, dont le reste ne se calcule plus
  */
 public record HousingCorrectionDto(UUID id, HousingCorrectionKind kind, Integer total, Integer sourceTotal, boolean totalCorrected,
 								   List<HousingPart> parts, int outside, Integer remainder, String reason, HousingOrigin origin,
 								   String author, Instant createdAt, Instant endedAt, String endedBy, HousingCorrectionEnd endReason,
-								   Set<HousingReview> reviews) {
+								   Set<HousingReview> reviews, Set<UUID> gone) {
 	public static HousingCorrectionDto of(HousingCorrection correction) {
-		return of(correction, null, Set.of());
+		return of(correction, null, Set.of(), Set.of());
 	}
 
 	public static HousingCorrectionDto of(HousingAppliedCorrection applied) {
-		return applied == null ? null : of(applied.correction(), applied.remainder(), applied.reviews());
+		if (applied == null) {
+			return null;
+		}
+		Set<UUID> gone = applied.correction().parts().stream().filter(part -> !applied.parts().contains(part))
+				.map(HousingPart::territoryId).collect(Collectors.toSet());
+		return of(applied.correction(), applied.remainder(), applied.reviews(), gone);
 	}
 
 	/** Pour le journal des actions. */
@@ -48,8 +54,8 @@ public record HousingCorrectionDto(UUID id, HousingCorrectionKind kind, Integer 
 		return decision + " (" + reason + ")";
 	}
 
-	private static HousingCorrectionDto of(HousingCorrection c, Integer remainder, Set<HousingReview> reviews) {
+	private static HousingCorrectionDto of(HousingCorrection c, Integer remainder, Set<HousingReview> reviews, Set<UUID> gone) {
 		return new HousingCorrectionDto(c.id(), c.kind(), c.total(), c.sourceTotal(), c.correctedTotal() != null, c.parts(), c.outside(),
-				remainder, c.reason(), c.origin(), c.author(), c.createdAt(), c.endedAt(), c.endedBy(), c.endReason(), reviews);
+				remainder, c.reason(), c.origin(), c.author(), c.createdAt(), c.endedAt(), c.endedBy(), c.endReason(), reviews, gone);
 	}
 }

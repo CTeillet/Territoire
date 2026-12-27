@@ -63,6 +63,7 @@ describe("Logements sur la fiche d'un territoire", () => {
           overflowBuildings: 2,
           overflowHousing: 7,
           unknownToCheck: 3,
+          correctedHousing: 5,
         }),
       ]),
     });
@@ -70,11 +71,14 @@ describe("Logements sur la fiche d'un territoire", () => {
 
     expect(await screen.findByText("≥ 8")).toBeInTheDocument();
     expect(screen.getByText("Fiabilité faible")).toBeInTheDocument();
-    expect(screen.getByText(/610 logements en tout/)).toBeInTheDocument();
+    expect(screen.getByText(/610 logements à répartir/)).toBeInTheDocument();
     expect(
       screen.getByText(/2 bâtiments en partie hors du territoire/)
     ).toBeInTheDocument();
     expect(screen.getByText(/3 bâtiments sans nombre/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Dont 5 logements d'après une correction/)
+    ).toBeInTheDocument();
     expect(screen.getByText(/BDNB 2026-02.b/)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });

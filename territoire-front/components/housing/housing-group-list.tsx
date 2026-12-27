@@ -2,13 +2,21 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { HousingAddresses } from "@/components/housing/housing-addresses";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { textLink } from "@/components/shared/tones";
-import { HousingGroup } from "@/models/housing";
+import { correctionText, HousingGroup, positionText } from "@/models/housing";
 
 const PAGE_SIZE = 50;
-const MAX_ADDRESSES = 3;
+const correctionBadge = ({ correction }: HousingGroup) => {
+  if (!correction) return null;
+  if (correction.reviews.length > 0)
+    return <Badge variant="warning">À revoir</Badge>;
+  if (correction.kind === "EXCLUSION")
+    return <Badge variant="neutral">Exclu</Badge>;
+  return <Badge variant="success">Corrigé</Badge>;
+};
 
 const plural = (count: number, singular: string, many = `${singular}s`) =>
   `${count.toLocaleString("fr-FR")} ${count > 1 ? many : singular}`;
@@ -20,49 +28,32 @@ const countLabel = ({ housingCount, landRecord }: HousingGroup) =>
       ? "Nombre non renseigné"
       : "Nombre inconnu";
 
-/** Où est le bâtiment par rapport à un territoire : part à l'intérieur, ou distance. */
+/** Un bâtiment hors de tout territoire peut en toucher un sans y avoir de surface : « à 0 m ». */
 const position = (
   { placement }: HousingGroup,
   territory: HousingGroup["territories"][number]
 ) =>
   placement === "NEARBY"
     ? `à ${territory.distanceMeters} m`
-    : territory.coveragePercent === 0
-      ? "moins de 1 %"
-      : `${territory.coveragePercent} %`;
+    : positionText(territory);
 
 function HousingGroupItem({ group }: { group: HousingGroup }) {
-  const [allAddresses, setAllAddresses] = useState(false);
-  const hidden = group.addresses.length - MAX_ADDRESSES;
-  const addresses =
-    allAddresses || hidden <= 0
-      ? group.addresses
-      : group.addresses.slice(0, MAX_ADDRESSES);
   return (
     <li className="flex flex-col gap-1 py-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
-          {addresses.length > 0 ? (
-            addresses.map((address, index) => <p key={index}>{address}</p>)
+          {group.addresses.length > 0 ? (
+            <HousingAddresses addresses={group.addresses} />
           ) : (
             <p className="text-muted-foreground">Sans adresse</p>
           )}
-          {hidden > 0 && (
-            <button
-              type="button"
-              className={textLink}
-              aria-expanded={allAddresses}
-              onClick={() => setAllAddresses((all) => !all)}
-            >
-              {allAddresses
-                ? "Moins d'adresses"
-                : `et ${plural(hidden, "autre adresse", "autres adresses")}`}
-            </button>
-          )}
         </div>
-        <Badge variant={group.housingCount === null ? "neutral" : "info"}>
-          {countLabel(group)}
-        </Badge>
+        <div className="flex flex-wrap gap-2">
+          {correctionBadge(group)}
+          <Badge variant={group.housingCount === null ? "neutral" : "info"}>
+            {countLabel(group)}
+          </Badge>
+        </div>
       </div>
       {group.territories.length > 0 && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
@@ -78,6 +69,16 @@ function HousingGroupItem({ group }: { group: HousingGroup }) {
           ))}
         </ul>
       )}
+      {group.correction && <p>{correctionText(group.correction)}</p>}
+      <p>
+        <Link
+          href={`/territoires/logements/${encodeURIComponent(group.id)}`}
+          className={textLink}
+          aria-label={`Voir le bâtiment ${group.addresses[0] ?? group.id}`}
+        >
+          Voir le bâtiment
+        </Link>
+      </p>
       <p className="text-xs break-all text-muted-foreground">
         {[
           group.usage,

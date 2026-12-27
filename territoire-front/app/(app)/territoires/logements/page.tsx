@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Building2 } from "lucide-react";
 import { FarHousing } from "@/components/housing/far-housing";
 import { HousingGroupList } from "@/components/housing/housing-group-list";
+import { HousingSuspendedList } from "@/components/housing/housing-suspended-list";
 import { HousingSource } from "@/components/housing/housing-source";
 import {
   EmptyState,
@@ -31,10 +32,19 @@ import { filterBySearch } from "@/lib/search";
 import { HousingControl, HousingGroup } from "@/models/housing";
 import { canManageSettings } from "@/models/role";
 
-type Category = "shared" | "overflow" | "nearby" | "business";
+type Category =
+  "shared" | "overflow" | "nearby" | "business" | "corrected" | "review";
 
+/** Logements non attribués : le reste seulement pour un bâtiment réparti en partie. */
 const housingOf = (groups: HousingGroup[]) =>
-  groups.reduce((sum, group) => sum + (group.housingCount ?? 0), 0);
+  groups.reduce(
+    (sum, group) =>
+      sum +
+      ((group.correction?.kind === "DISTRIBUTION"
+        ? group.correction.remainder
+        : group.housingCount) ?? 0),
+    0
+  );
 
 /** Contrôle de l'estimation des logements : bâtiments qui ne sont comptés dans aucun territoire, et pourquoi. */
 export default function HousingControlPage() {
@@ -52,6 +62,8 @@ export default function HousingControlPage() {
     else if (!allowed) router.push("/territoires");
   }, [isAuthenticated, allowed, router]);
 
+  // Relu après un rattachement
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     if (!allowed) return;
     let cancelled = false;
@@ -65,7 +77,7 @@ export default function HousingControlPage() {
     return () => {
       cancelled = true;
     };
-  }, [allowed]);
+  }, [allowed, version]);
 
   const shown = useMemo(
     () =>
@@ -84,7 +96,7 @@ export default function HousingControlPage() {
   const header = (
     <PageHeader
       title="Contrôle des logements"
-      description="Bâtiments avec logements qui ne sont comptés dans aucun territoire"
+      description="Bâtiments à vérifier, à répartir ou corrigés à la main"
     />
   );
   if (error || !control) {
@@ -147,7 +159,19 @@ export default function HousingControlPage() {
       label: "Zones d'activités",
       help: "Bâtiments avec logements dans une zone d'activités, à vérifier.",
     },
+    {
+      value: "corrected",
+      label: "Corrigés",
+      help: "Bâtiments dont le nombre de logements, la répartition ou l'exclusion a été décidé à la main.",
+    },
+    {
+      value: "review",
+      label: "À revoir",
+      help: "Corrections toujours appliquées, mais dont le bâtiment ou les territoires ont changé depuis.",
+    },
   ];
+  const countOf = (value: Category) =>
+    control[value].length + (value === "review" ? control.suspended.length : 0);
   const counted = overview.territories.reduce(
     (sum, territory) => sum + (territory.housingCount ?? 0),
     0
@@ -191,7 +215,7 @@ export default function HousingControlPage() {
           <SelectContent>
             {categories.map(({ value, label }) => (
               <SelectItem key={value} value={value}>
-                {label} ({control[value].length})
+                {label} ({countOf(value)})
               </SelectItem>
             ))}
           </SelectContent>
@@ -199,7 +223,7 @@ export default function HousingControlPage() {
         <TabsList className="hidden md:inline-flex">
           {categories.map(({ value, label }) => (
             <TabsTrigger key={value} value={value}>
-              {label} ({control[value].length})
+              {label} ({countOf(value)})
             </TabsTrigger>
           ))}
         </TabsList>
@@ -219,6 +243,12 @@ export default function HousingControlPage() {
                   groups={shown}
                   emptyMessage="Aucun bâtiment."
                 />
+                {value === "review" && control.suspended.length > 0 && (
+                  <HousingSuspendedList
+                    items={control.suspended}
+                    onMoved={() => setVersion((current) => current + 1)}
+                  />
+                )}
                 {value === "nearby" && (
                   <div className="space-y-3 border-t pt-4">
                     <div className="flex items-center gap-2">
