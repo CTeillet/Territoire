@@ -3,14 +3,15 @@ import { HousingSourceCode } from "@/models/housing";
 /** Import des données de logements (cf. HousingDataController). */
 
 export type HousingUploadStatus =
-  "RECEIVING" | "LOADING" | "LOADED" | "FAILED" | "INTERRUPTED";
+  "RECEIVING" | "DOWNLOADING" | "LOADING" | "LOADED" | "FAILED" | "INTERRUPTED";
 
 /** Envoi en cours, ou le dernier terminé (cf. HousingUploadDto). */
 export interface HousingUpload {
   id: string;
   source: HousingSourceCode;
   fileName: string;
-  fileSize: number;
+  /** Estimée pendant un téléchargement ; null si inconnue, ou après un téléchargement en échec. */
+  fileSize: number | null;
   /** Octets reçus : l'envoi reprend là. */
   received: number;
   status: HousingUploadStatus;
@@ -44,6 +45,12 @@ export interface HousingData {
   /** Du plus récent au plus ancien. */
   imports: HousingImport[];
   canRollback: boolean;
+}
+
+/** Version publiée par une source, plus récente que celles chargées (cf. HousingVersionDto). */
+export interface HousingVersion {
+  source: HousingSourceCode;
+  vintage: string;
 }
 
 export interface HousingCommune {

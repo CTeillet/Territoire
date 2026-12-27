@@ -36,8 +36,9 @@ public class HousingUpload {
 	@Column(name = "file_name", nullable = false)
 	private String fileName;
 
-	@Column(name = "file_size", nullable = false)
-	private long fileSize;
+	/** Estimée pendant un téléchargement ; null si elle est inconnue ou si le téléchargement a échoué. */
+	@Column(name = "file_size")
+	private Long fileSize;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 16)

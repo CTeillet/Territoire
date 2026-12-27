@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/shared/notice";
-import { toneMark } from "@/components/shared/tones";
 import { createHousingUpload } from "@/lib/housing-data-api";
 import {
   formatSize,
@@ -14,9 +13,9 @@ import {
   remainingTime,
   sendFile,
 } from "@/lib/housing-upload";
-import { cn } from "@/lib/utils";
 import { HousingSourceCode } from "@/models/housing";
 import { HousingUpload } from "@/models/housing-data";
+import { TransferProgress } from "@/components/parameters/housing-data/transfer-progress";
 import { SOURCE_ACCEPT } from "@/components/parameters/housing-data/source-help";
 
 /**
@@ -56,7 +55,7 @@ export function FileSender({
     if (chosen && upload && chosen.size !== upload.fileSize) {
       setFile(null);
       setError(
-        `Ce n'est pas le même fichier : ${upload.fileName} (${formatSize(upload.fileSize)}) est attendu. Pour en envoyer un autre, abandonnez cet envoi.`
+        `Ce n'est pas le même fichier : ${upload.fileName} (${formatSize(upload.fileSize ?? 0)}) est attendu. Pour en envoyer un autre, abandonnez cet envoi.`
       );
       return;
     }
@@ -92,40 +91,16 @@ export function FileSender({
     }
   };
 
-  const percent = upload
-    ? Math.floor((100 * upload.received) / upload.fileSize)
-    : 0;
   const started = (upload?.received ?? 0) > 0;
   return (
     <div className="space-y-3">
       {upload && (
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-            <span className="min-w-0 font-medium break-all">
-              {upload.fileName}
-            </span>
-            <span className="text-muted-foreground tabular-nums">
-              {formatSize(upload.received)} sur {formatSize(upload.fileSize)} ·{" "}
-              {percent} %
-            </span>
-          </div>
-          <div
-            role="progressbar"
-            aria-label="Envoi du fichier"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            className="h-2 overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className={cn(
-                "h-full rounded-full transition-[width]",
-                toneMark.info
-              )}
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-        </div>
+        <TransferProgress
+          label="Envoi du fichier"
+          name={upload.fileName}
+          received={upload.received}
+          total={upload.fileSize}
+        />
       )}
       {sending ? (
         <>

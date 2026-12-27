@@ -64,7 +64,7 @@ export function HousingSources({
                 <span className="font-medium">
                   {source.name} {source.vintage}
                 </span>
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
                   <Badge variant={state.tone}>{state.label}</Badge>
                   {action?.(source.source)}
                 </span>
