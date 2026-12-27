@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -49,6 +50,15 @@ public class HousingImportReviewRepository {
 	public Set<String> findActivePerimeter(HousingSourceType source) {
 		return findImports().stream().filter(item -> item.active() && item.source() == source).findFirst()
 				.<Set<String>>map(item -> new TreeSet<>(item.communes())).orElseGet(Set::of);
+	}
+
+	/** Emprise des bâtiments de la BDNB active en Lambert-93 (xmin,ymin,xmax,ymax), arrondie au mètre ; vide sans BDNB active. */
+	public Optional<String> findActiveExtent() {
+		return findImports().stream().filter(item -> item.active() && item.source() == HousingSourceType.BDNB).findFirst().map(item ->
+				jdbc.queryForObject("""
+						SELECT concat_ws(',', floor(ST_XMin(e))::bigint, floor(ST_YMin(e))::bigint, ceil(ST_XMax(e))::bigint, ceil(ST_YMax(e))::bigint)
+						FROM (SELECT ST_Extent(geom) AS e FROM public.housing_group WHERE import_id = ?) box
+						""", String.class, item.id()));
 	}
 
 	/** Communes de la BDNB active ; leur nom est lu dans leurs adresses (« 1 Rue Haute 91260 Juvisy-sur-Orge »). */

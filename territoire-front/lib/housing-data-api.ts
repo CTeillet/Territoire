@@ -3,6 +3,7 @@ import {
   HousingData,
   HousingImportReview,
   HousingUpload,
+  HousingVersion,
 } from "@/models/housing-data";
 import { HousingSourceCode } from "@/models/housing";
 import { apiErrorMessage } from "@/utils/api-error";
@@ -32,6 +33,21 @@ export const createHousingUpload = (source: HousingSourceCode, file: File) =>
       }),
     },
     "Impossible de commencer l'envoi"
+  );
+
+/** TMS télécharge la source lui-même, puis la charge. */
+export const downloadHousingSource = (source: HousingSourceCode) =>
+  apiRequest<HousingUpload>(
+    `${API_URL}/telechargements/${source}`,
+    { method: "POST" },
+    "Impossible de commencer le téléchargement"
+  );
+
+export const fetchHousingVersions = () =>
+  apiRequest<HousingVersion[]>(
+    `${API_URL}/nouveautes`,
+    {},
+    "Impossible de chercher les nouvelles versions"
   );
 
 export const fetchHousingUpload = (id: string) =>

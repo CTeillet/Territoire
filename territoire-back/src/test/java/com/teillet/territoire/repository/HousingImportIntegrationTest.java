@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -211,6 +212,7 @@ class HousingImportIntegrationTest {
 		IHousingUploadService uploads = mock(IHousingUploadService.class);
 		HousingImportReviewService review = new HousingImportReviewService(reviews, uploads);
 		assertEquals(List.of(), reviews.findActiveCommunes());
+		assertEquals(Optional.empty(), reviews.findActiveExtent());
 		assertEquals(new HousingDataDto(null, List.of(), false), review.getData());
 		UUID first = service.load(request(BdnbArchives.juvisy(), "a.zip")).importId();
 		assertNull(review.review(first).current(), "rien à comparer la première fois");
@@ -241,6 +243,7 @@ class HousingImportIntegrationTest {
 		assertTrue(reviews.canRollback());
 		assertEquals(List.of(false, true), reviews.findImports().stream().map(HousingImportDto::previous).toList());
 		assertEquals(9, reviews.findActiveCommunes().getFirst().buildings());
+		assertTrue(reviews.findActiveExtent().orElseThrow().matches("\\d+,\\d+,\\d+,\\d+"), "attendue ainsi par l'IGN");
 		jdbc.update("DELETE FROM housing_correction");
 	}
 

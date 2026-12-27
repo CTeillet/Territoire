@@ -7,7 +7,9 @@ import com.teillet.territoire.dto.HousingImportReviewDto;
 import com.teillet.territoire.dto.HousingLoadRequestDto;
 import com.teillet.territoire.dto.HousingUploadDto;
 import com.teillet.territoire.dto.HousingUploadRequestDto;
+import com.teillet.territoire.dto.HousingVersionDto;
 import com.teillet.territoire.enums.AuditAction;
+import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.service.IHousingImportReviewService;
 import com.teillet.territoire.service.IHousingImportService;
 import com.teillet.territoire.service.IHousingUploadService;
@@ -54,6 +56,22 @@ public class HousingDataController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public HousingUploadDto createUpload(@Valid @RequestBody HousingUploadRequestDto request, Authentication authentication) {
 		return uploadService.create(request, authentication.getName());
+	}
+
+	/** Le téléchargement puis le chargement continuent après la réponse : leur état se lit sur l'envoi. */
+	@PostMapping("/telechargements/{source}")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public HousingUploadDto download(@PathVariable HousingSourceType source, Authentication authentication) {
+		HousingUploadDto upload = uploadService.download(source, authentication.getName());
+		auditService.housing(AuditAction.LOGEMENTS_CHARGEMENT, "%s téléchargée par TMS, communes %s".formatted(source.getLabel(),
+				String.join(", ", upload.communes())));
+		return upload;
+	}
+
+	/** À part des autres données : les sources peuvent être lentes à répondre. */
+	@GetMapping("/nouveautes")
+	public List<HousingVersionDto> getNewVersions() {
+		return uploadService.newVersions();
 	}
 
 	@GetMapping("/envois/{id}")

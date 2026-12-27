@@ -7,6 +7,7 @@ import com.teillet.territoire.dto.HousingImportReviewDto;
 import com.teillet.territoire.dto.HousingLoadRequestDto;
 import com.teillet.territoire.dto.HousingUploadDto;
 import com.teillet.territoire.dto.HousingUploadRequestDto;
+import com.teillet.territoire.dto.HousingVersionDto;
 import com.teillet.territoire.enums.AuditAction;
 import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.enums.HousingUploadStatus;
@@ -45,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class HousingDataControllerIntegrationTest {
 	private static final String URL = "/api/logements/donnees";
 	private static final UUID ID = UUID.randomUUID();
-	private static final HousingUploadDto UPLOAD = new HousingUploadDto(ID, HousingSourceType.BDNB, "bdnb.zip", 10, 10, HousingUploadStatus.LOADING,
+	private static final HousingUploadDto UPLOAD = new HousingUploadDto(ID, HousingSourceType.BDNB, "bdnb.zip", 10L, 10, HousingUploadStatus.LOADING,
 			"2026-02.b", List.of("91326"), null, null, "a@b.fr", Instant.EPOCH, Instant.EPOCH);
 	private static final HousingImportDto ITEM = new HousingImportDto(ID, HousingSourceType.BDNB, "BDNB", "2026-02.b", List.of("91326"), "bdnb.zip",
 			Instant.EPOCH, 10, 0, true, false);
@@ -69,7 +70,7 @@ class HousingDataControllerIntegrationTest {
 		String upload = URL + "/envois/" + ID;
 		String item = URL + "/imports/" + ID;
 		List<MockHttpServletRequestBuilder> requests = List.of(get(URL), get(upload), get(upload + "/communes"), delete(upload), get(item),
-				post(item + "/activation"), post(URL + "/retour"), post(URL + "/nettoyage"),
+				post(item + "/activation"), post(URL + "/retour"), post(URL + "/nettoyage"), post(URL + "/telechargements/IGN"), get(URL + "/nouveautes"),
 				post(URL + "/envois").contentType(MediaType.APPLICATION_JSON).content("{\"source\":\"BDNB\",\"fileName\":\"a.zip\",\"fileSize\":1}"),
 				post(upload + "/chargement").contentType(MediaType.APPLICATION_JSON).content("{\"vintage\":\"x\",\"communes\":[\"91326\"]}"),
 				put(upload + "/contenu?position=0").contentType(MediaType.APPLICATION_OCTET_STREAM).content(new byte[1]));
@@ -103,6 +104,19 @@ class HousingDataControllerIntegrationTest {
 		verify(auditService).housing(AuditAction.LOGEMENTS_CHARGEMENT, "BDNB 2026-02.b (bdnb.zip), communes 91326");
 		mockMvc.perform(delete(URL + "/envois/" + ID)).andExpect(status().isNoContent());
 		verify(uploadService).cancel(ID);
+	}
+
+	@Test
+	@WithMockUser(username = "a@b.fr", roles = "ADMIN")
+	void aSourceIsDownloaded() throws Exception {
+		when(uploadService.download(HousingSourceType.IGN, "a@b.fr")).thenReturn(new HousingUploadDto(ID, HousingSourceType.IGN, "ign.json", null, 0,
+				HousingUploadStatus.DOWNLOADING, null, List.of("91027", "91326"), null, null, "a@b.fr", Instant.EPOCH, Instant.EPOCH));
+		when(uploadService.newVersions()).thenReturn(List.of(new HousingVersionDto(HousingSourceType.ARCEP, "2026-T4")));
+
+		mockMvc.perform(post(URL + "/telechargements/IGN")).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("DOWNLOADING"));
+		verify(auditService).housing(AuditAction.LOGEMENTS_CHARGEMENT, "IGN téléchargée par TMS, communes 91027, 91326");
+		mockMvc.perform(post(URL + "/telechargements/AUTRE")).andExpect(status().isBadRequest());
+		mockMvc.perform(get(URL + "/nouveautes")).andExpect(jsonPath("$[0].vintage").value("2026-T4"));
 	}
 
 	@Test

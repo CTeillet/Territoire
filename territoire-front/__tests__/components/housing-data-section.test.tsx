@@ -102,7 +102,11 @@ const COMMUNES = [
 ];
 
 const api = (routes: Record<string, unknown>) =>
-  mockApi({ "GET /api/logements/sources": SOURCES, ...routes });
+  mockApi({
+    "GET /api/logements/sources": SOURCES,
+    [`GET ${URL}/nouveautes`]: [],
+    ...routes,
+  });
 const file = (content = "PK12", name = ZIP) => new File([content], name);
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
@@ -310,6 +314,98 @@ describe("Données des logements", () => {
     expect(screen.getByText(/README/)).toBeInTheDocument();
     await user.click(button("Annuler"));
     expect(screen.queryByText(/README/)).not.toBeInTheDocument();
+  });
+
+  it("télécharge une source, montre l'avancement puis compare", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const arcep = (extra: Partial<HousingUpload>) =>
+      upload({ source: "ARCEP", fileName: "arcep.csv.gz", ...extra });
+    const steps = [
+      arcep({ status: "DOWNLOADING", fileSize: 20e6, received: 5e6 }),
+      arcep({ status: "LOADING", fileSize: 20e6, received: 20e6 }),
+      arcep({ status: "LOADED", importId: "i2" }),
+    ];
+    let state = data();
+    api({
+      [`GET ${URL}`]: () => jsonResponse(state),
+      [`GET ${URL}/nouveautes`]: [{ source: "ARCEP", vintage: "2026-T4" }],
+      [`POST ${URL}/telechargements/ARCEP`]: arcep({
+        status: "DOWNLOADING",
+        fileSize: null,
+      }),
+      [`GET ${URL}/envois/e1`]: () => {
+        const next = steps.shift()!;
+        state = data({ upload: next, imports: [NEW, item()] });
+        return jsonResponse(next);
+      },
+      [`GET ${URL}/imports/i2`]: REVIEW,
+    });
+    render(<HousingDataSection />);
+
+    expect(
+      await screen.findByText("Nouvelle version : 2026-T4")
+    ).toBeInTheDocument();
+    await user.click(button("Mettre à jour Arcep"));
+    await user.click(button("Télécharger"));
+    const progress = await screen.findByRole("progressbar");
+    expect(progress).not.toHaveAttribute("aria-valuenow");
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(await screen.findByText(/5 Mo sur environ 20 Mo/)).toBeVisible();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "25"
+    );
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(
+      await screen.findByText(/Vérification et chargement/)
+    ).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(
+      await screen.findByText("Comparer avant d'activer")
+    ).toBeInTheDocument();
+  });
+
+  it("explique un téléchargement en échec, à relancer ou à remplacer", async () => {
+    const user = userEvent.setup();
+    let state = data({
+      upload: upload({
+        source: "ENEDIS",
+        fileSize: null,
+        status: "FAILED",
+        message: "Le service ne répond pas",
+      }),
+    });
+    api({
+      [`GET ${URL}`]: () => jsonResponse(state),
+      [`GET ${URL}/nouveautes`]: jsonResponse({ error: "Panne" }, 500),
+      [`POST ${URL}/telechargements/ENEDIS`]: jsonResponse(
+        { error: "Pas assez de place" },
+        409
+      ),
+      [`DELETE ${URL}/envois/e1`]: () => {
+        state = data();
+        return new Response(null, { status: 204 });
+      },
+    });
+    render(<HousingDataSection />);
+
+    expect(
+      await screen.findByText("Le service ne répond pas")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Envoyer le fichier vous-même")).toBeVisible();
+    await user.click(button("Réessayer"));
+    expect(await screen.findByText("Pas assez de place")).toBeInTheDocument();
+    expect(button("Réessayer")).toBeEnabled();
+    await user.click(button("Abandonner"));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Abandonner",
+      })
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Téléchargement abandonné")
+    );
   });
 
   it("commence par la BDNB quand rien n'est chargé", async () => {
