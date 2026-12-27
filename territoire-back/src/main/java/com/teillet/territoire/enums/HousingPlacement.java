@@ -13,5 +13,9 @@ public enum HousingPlacement {
 	/** Dans une zone d'activités seulement. */
 	BUSINESS,
 	/** Dans aucun territoire, au-delà de la distance de détection. */
-	FAR
+	FAR,
+	/** Réparti par une correction manuelle. */
+	DISTRIBUTED,
+	/** Volontairement exclu par une correction manuelle. */
+	EXCLUDED
 }
