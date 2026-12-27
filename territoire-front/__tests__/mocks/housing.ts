@@ -1,4 +1,5 @@
 import {
+  HousingCorrection,
   HousingGroup,
   HousingOverview,
   TerritoryHousing,
@@ -18,6 +19,7 @@ export const territoryHousing = (
   unknownBuildings: 0,
   unknownToCheck: 0,
   zeroBuildings: 0,
+  correctedHousing: 0,
   ...extra,
 });
 
@@ -68,5 +70,32 @@ export const housingGroup = (
       distanceMeters: 0,
     },
   ],
+  correction: null,
+  ...extra,
+});
+
+export const housingCorrection = (
+  extra: Partial<HousingCorrection> = {}
+): HousingCorrection => ({
+  id: "c1",
+  kind: "DISTRIBUTION",
+  total: 40,
+  sourceTotal: 40,
+  totalCorrected: false,
+  parts: [
+    { territoryId: "t1", territoryName: "R-12", housingCount: 20 },
+    { territoryId: "t2", territoryName: "A-01", housingCount: 20 },
+  ],
+  outside: 0,
+  remainder: 0,
+  reason: "Vu sur place",
+  origin: "MANUAL",
+  author: "a@b.fr",
+  createdAt: "2026-12-27T11:00:00Z",
+  endedAt: null,
+  endedBy: null,
+  endReason: null,
+  reviews: [],
+  gone: [],
   ...extra,
 });

@@ -1,11 +1,15 @@
 import {
   HousingControl,
+  HousingCorrectionRequest,
   HousingFarPage,
   HousingGroup,
+  HousingGroupDetail,
   HousingOverview,
   HousingSettings,
 } from "@/models/housing";
+import { apiErrorMessage } from "@/utils/api-error";
 import { apiRequest } from "@/utils/api-request";
+import { authFetch } from "@/utils/auth-fetch";
 
 /** Estimation du nombre de logements (cf. HousingController). */
 
@@ -45,6 +49,45 @@ export const fetchFarHousing = (search: string, page: number) =>
     `${API_URL}/controle/eloignes?${new URLSearchParams({ recherche: search, page: String(page) })}`,
     {},
     "Impossible de charger les bâtiments éloignés"
+  );
+
+const groupUrl = (groupId: string) =>
+  `${API_URL}/batiments/${encodeURIComponent(groupId)}`;
+
+export const fetchHousingGroup = (groupId: string) =>
+  apiRequest<HousingGroupDetail>(
+    groupUrl(groupId),
+    {},
+    "Impossible de charger le bâtiment"
+  );
+
+export const saveHousingCorrection = (
+  groupId: string,
+  request: HousingCorrectionRequest
+) =>
+  apiRequest<HousingGroupDetail>(
+    `${groupUrl(groupId)}/correction`,
+    { method: "PUT", body: JSON.stringify(request) },
+    "Impossible d'enregistrer la correction"
+  );
+
+export async function withdrawHousingCorrection(correctionId: string) {
+  const response = await authFetch(`${API_URL}/corrections/${correctionId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(
+      await apiErrorMessage(response, "Impossible de retirer la correction")
+    );
+  }
+}
+
+/** Reprend, sur un bâtiment actuel, la correction d'un bâtiment disparu de la source. */
+export const moveHousingCorrection = (correctionId: string, groupId: string) =>
+  apiRequest<HousingGroupDetail>(
+    `${API_URL}/corrections/${correctionId}/rattachement`,
+    { method: "POST", body: JSON.stringify({ groupId }) },
+    "Impossible de rattacher la correction"
   );
 
 export const fetchHousingSettings = () =>

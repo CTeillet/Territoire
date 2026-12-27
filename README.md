@@ -217,7 +217,7 @@ Une correction manuelle (administrateurs et superviseurs) passe avant ce calcul 
 - bâtiment absent des nouvelles données : elle est gardée sans effet, avec les bâtiments ressemblants auxquels la rattacher ;
 - territoire archivé, supprimé ou devenu zone d'activités : sa part revient dans le reste.
 
-Une répartition proposée par l'application n'est jamais comptée avant d'avoir été validée.
+Une répartition proposée par l'application n'est jamais comptée avant d'avoir été validée. Tout se fait sur la fiche du bâtiment, ouverte depuis « Contrôle des logements » : carte, sources, propositions, saisie et historique. Les corrections à revoir ou à rattacher y ont leur onglet.
 
 Une ligne inexploitable est mise de côté avec son motif (`housing_import_reject`). Un fichier tronqué, sans une colonne attendue, avec une clé en double ou sans l'une des communes demandées est refusé en entier, sans rien laisser en base. Un nombre de logements absent reste inconnu : il n'est jamais remplacé par zéro.
 

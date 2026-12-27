@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import HousingControlPage from "@/app/(app)/territoires/logements/page";
 import { HousingControl } from "@/models/housing";
 import { jsonResponse, mockApi, renderWithStore } from "../test-utils";
 import {
+  housingCorrection,
   housingGroup,
   housingOverview,
   noHousing,
   territoryHousing,
 } from "../mocks/housing";
 
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const push = vi.fn();
 const router = { push };
 vi.mock("next/navigation", () => ({
@@ -42,6 +45,9 @@ const control = (extra: Partial<HousingControl> = {}): HousingControl => ({
     }),
   ],
   business: [],
+  corrected: [],
+  review: [],
+  suspended: [],
   ...extra,
 });
 
@@ -166,6 +172,99 @@ describe("Contrôle des logements", () => {
       screen.getByRole("button", { name: "Voir plus (10)" })
     );
     expect(screen.getByText("59 Rue Longue")).toBeInTheDocument();
+  });
+
+  it("liste les corrections et rattache celles dont le bâtiment a disparu", async () => {
+    const corrected = housingGroup({
+      id: "g1",
+      addresses: ["7 Rue Corrigée"],
+      placement: "DISTRIBUTED",
+      correction: housingCorrection({
+        remainder: 8,
+        reviews: ["SHAPE_CHANGED"],
+      }),
+    });
+    const suspended = {
+      groupId: "g0",
+      label: "8 Rue Disparue",
+      correction: housingCorrection({ id: "c0", kind: "EXCLUSION" }),
+      candidates: [
+        housingGroup({ id: "g8", addresses: ["8 Rue Retrouvée"] }),
+        housingGroup({
+          id: "g9",
+          addresses: [],
+          housingCount: null,
+          correction: housingCorrection(),
+        }),
+      ],
+    };
+    const api = mockApi({
+      "GET /api/logements/controle": control({
+        shared: [corrected],
+        corrected: [
+          corrected,
+          housingGroup({
+            id: "g2",
+            correction: housingCorrection({ kind: "EXCLUSION" }),
+          }),
+          housingGroup({
+            id: "g3",
+            correction: housingCorrection({ kind: "TOTAL", total: 6 }),
+          }),
+        ],
+        review: [corrected],
+        suspended: [
+          suspended,
+          {
+            ...suspended,
+            label: null,
+            correction: housingCorrection({ id: "c2" }),
+            candidates: [],
+          },
+        ],
+      }),
+      "POST /api/logements/corrections/c0/rattachement": jsonResponse(
+        { error: "Déjà rattachée" },
+        409
+      ),
+    });
+    renderWithStore(<HousingControlPage />);
+
+    // Le reste seulement, pas les 12 logements du bâtiment
+    const toShare = (await screen.findByText("À répartir")).parentElement!;
+    expect(toShare).toHaveTextContent("8");
+    await userEvent.click(screen.getByRole("tab", { name: "Corrigés (3)" }));
+    expect(screen.getByText("Exclu")).toBeInTheDocument();
+    expect(screen.getByText("Corrigé")).toBeInTheDocument();
+    expect(screen.getByText("Total corrigé : 6 logements")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Voir le bâtiment 7 Rue Corrigée" })
+    ).toHaveAttribute("href", "/territoires/logements/g1");
+
+    await userEvent.click(screen.getByRole("tab", { name: "À revoir (3)" }));
+    expect(screen.getByText("8 Rue Disparue")).toBeInTheDocument();
+    expect(screen.getByText(/Aucun bâtiment ressemblant/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Rattacher à g9" })
+    ).toBeDisabled();
+    const attach = () =>
+      screen.getByRole("button", { name: "Rattacher à 8 Rue Retrouvée" });
+    await userEvent.click(attach());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Déjà rattachée")
+    );
+    api.mockClear();
+    const next = mockApi({
+      "POST /api/logements/corrections/c0/rattachement": {},
+      "GET /api/logements/controle": control(),
+    });
+    await userEvent.click(attach());
+    await waitFor(() =>
+      expect(screen.queryByText("8 Rue Disparue")).not.toBeInTheDocument()
+    );
+    expect(JSON.parse(String(next.mock.calls[0][1]?.body))).toEqual({
+      groupId: "g8",
+    });
   });
 
   it.each([

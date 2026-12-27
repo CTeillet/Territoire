@@ -16,6 +16,9 @@ export const TAB_ROOTS = [
 const TERRITORY_LISTS =
   /^\/territoires\/(retards|non-parcourus|impression|logements)$/;
 
+/** Fiche d'un bâtiment, ouverte depuis le contrôle des logements. */
+const HOUSING_BUILDING = /^\/territoires\/logements\/[^/]+$/;
+
 /** Rubriques rangées sous l'onglet « Plus », avec leurs fiches (une campagne, par exemple). */
 const MORE_SECTIONS = /^\/(campagnes|statistiques|parametres)(\/|$)/;
 
@@ -34,6 +37,7 @@ export function tabOf(pathname: string): string | null {
   if (
     pathname === "/plus" ||
     TERRITORY_LISTS.test(pathname) ||
+    HOUSING_BUILDING.test(pathname) ||
     MORE_SECTIONS.test(pathname)
   )
     return "/plus";
@@ -75,6 +79,7 @@ const TITLES: Record<string, string> = {
 
 const DETAIL_TITLES: Record<string, string> = {
   "/territoires": "Territoire",
+  "/territoires/logements": "Bâtiment",
   "/personnes": "Personne",
   "/campagnes": "Campagne",
 };
