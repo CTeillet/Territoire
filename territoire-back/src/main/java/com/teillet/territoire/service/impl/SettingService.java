@@ -55,6 +55,10 @@ public class SettingService implements ISettingService {
     public static final int DEFAULT_DURATION_MONTHS = 4;
     private static final int DEFAULT_HOUSING_COVERAGE_PERCENT = 95;
     private static final int DEFAULT_HOUSING_NEARBY_METERS = 25;
+    private static final int DEFAULT_HOUSING_VERY_SMALL_PERCENT = 50;
+    private static final int DEFAULT_HOUSING_SMALL_PERCENT = 80;
+    private static final int DEFAULT_HOUSING_LARGE_PERCENT = 120;
+    private static final int DEFAULT_HOUSING_VERY_LARGE_PERCENT = 150;
 
     private final SettingRepository settingRepository;
     private final MessageTemplateRenderer templateRenderer;
@@ -150,11 +154,19 @@ public class SettingService implements ISettingService {
 
     @Override
     public HousingSettingsDto getHousingSettings() {
-        Setting s = getSingleton();
+        return toHousingSettings(getSingleton());
+    }
+
+    private static HousingSettingsDto toHousingSettings(Setting s) {
         return HousingSettingsDto.builder()
                 .enabled(Optional.ofNullable(s.getHousingEnabled()).orElse(true))
                 .coveragePercent(Optional.ofNullable(s.getHousingCoveragePercent()).orElse(DEFAULT_HOUSING_COVERAGE_PERCENT))
                 .nearbyMeters(Optional.ofNullable(s.getHousingNearbyMeters()).orElse(DEFAULT_HOUSING_NEARBY_METERS))
+                .verySmallPercent(Optional.ofNullable(s.getHousingVerySmallPercent()).orElse(DEFAULT_HOUSING_VERY_SMALL_PERCENT))
+                .smallPercent(Optional.ofNullable(s.getHousingSmallPercent()).orElse(DEFAULT_HOUSING_SMALL_PERCENT))
+                .largePercent(Optional.ofNullable(s.getHousingLargePercent()).orElse(DEFAULT_HOUSING_LARGE_PERCENT))
+                .veryLargePercent(Optional.ofNullable(s.getHousingVeryLargePercent()).orElse(DEFAULT_HOUSING_VERY_LARGE_PERCENT))
+                .target(s.getHousingTarget())
                 .build();
     }
 
@@ -164,8 +176,18 @@ public class SettingService implements ISettingService {
         s.setHousingEnabled(settings.getEnabled());
         s.setHousingCoveragePercent(settings.getCoveragePercent());
         s.setHousingNearbyMeters(settings.getNearbyMeters());
+        s.setHousingVerySmallPercent(settings.getVerySmallPercent());
+        s.setHousingSmallPercent(settings.getSmallPercent());
+        s.setHousingLargePercent(settings.getLargePercent());
+        s.setHousingVeryLargePercent(settings.getVeryLargePercent());
+        s.setHousingTarget(settings.getTarget());
+        HousingSettingsDto saved = toHousingSettings(s);
+        if (saved.getVerySmallPercent() >= saved.getSmallPercent() || saved.getSmallPercent() > 100
+                || saved.getLargePercent() < 100 || saved.getLargePercent() >= saved.getVeryLargePercent()) {
+            throw new IllegalArgumentException("Les seuils des catégories doivent être croissants, de part et d'autre de 100 %");
+        }
         settingRepository.save(s);
-        return getHousingSettings();
+        return saved;
     }
 
     @Override

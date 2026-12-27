@@ -12,6 +12,7 @@ import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.record.HousingEstimates;
 import com.teillet.territoire.record.HousingGroupPlacement;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +26,9 @@ public interface IHousingEstimateService {
 
 	/** Bâtiments d'un territoire, ceux qui ont le plus de logements d'abord, les nombres inconnus à la fin. */
 	List<HousingGroupDto> getBuildings(UUID territoryId);
+
+	/** Ces bâtiments, même loin de tout territoire, sans ceux qui ne sont pas dans la source. */
+	List<HousingGroupDto> getGroups(Collection<String> ids);
 
 	HousingControlDto getControl();
 

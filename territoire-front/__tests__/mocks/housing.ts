@@ -2,6 +2,7 @@ import {
   HousingCorrection,
   HousingGroup,
   HousingOverview,
+  HousingSettings,
   TerritoryHousing,
 } from "@/models/housing";
 
@@ -98,5 +99,19 @@ export const housingCorrection = (
   endReason: null,
   reviews: [],
   gone: [],
+  ...extra,
+});
+
+export const housingSettings = (
+  extra: Partial<HousingSettings> = {}
+): HousingSettings => ({
+  enabled: true,
+  coveragePercent: 95,
+  nearbyMeters: 25,
+  verySmallPercent: 50,
+  smallPercent: 80,
+  largePercent: 120,
+  veryLargePercent: 150,
+  target: null,
   ...extra,
 });

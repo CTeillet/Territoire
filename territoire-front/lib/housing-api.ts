@@ -9,6 +9,7 @@ import {
   HousingSettings,
   HousingSourceStatus,
 } from "@/models/housing";
+import { HousingBalance, HousingBalanceItem } from "@/models/housing-balance";
 import { apiErrorMessage } from "@/utils/api-error";
 import { HousingMapData, HousingMapPlace } from "@/models/housing-map";
 import { apiRequest } from "@/utils/api-request";
@@ -73,6 +74,26 @@ export const fetchFarHousing = (search: string, page: number) =>
     `${API_URL}/controle/eloignes?${new URLSearchParams({ recherche: search, page: String(page) })}`,
     {},
     "Impossible de charger les bâtiments éloignés"
+  );
+
+export const fetchHousingBalance = () =>
+  apiRequest<HousingBalance>(
+    `${API_URL}/bilan`,
+    {},
+    "Impossible de charger le bilan des logements"
+  );
+
+/** Bâtiments derrière un chiffre du bilan ; `commune` vide pour toutes. */
+export const fetchBalanceBuildings = (
+  item: HousingBalanceItem,
+  commune: string,
+  search: string,
+  page: number
+) =>
+  apiRequest<HousingFarPage>(
+    `${API_URL}/bilan/batiments?${new URLSearchParams({ poste: item, commune, recherche: search, page: String(page) })}`,
+    {},
+    "Impossible de charger les bâtiments"
   );
 
 const groupUrl = (groupId: string) =>

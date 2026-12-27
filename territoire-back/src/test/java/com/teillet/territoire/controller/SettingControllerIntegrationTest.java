@@ -187,6 +187,33 @@ class SettingControllerIntegrationTest {
 	}
 
 	@Test
+	@WithMockUser(roles = "SUPERVISEUR")
+	void testHousingSettings_BalanceThresholdsAndTarget() throws Exception {
+		String body = "{\"enabled\":true,\"coveragePercent\":95,\"nearbyMeters\":25%s}";
+		mockMvc.perform(put("/api/settings/logements").contentType(MediaType.APPLICATION_JSON)
+						.content(body.formatted(",\"verySmallPercent\":40,\"smallPercent\":75,\"largePercent\":130,\"veryLargePercent\":200,\"target\":80")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.verySmallPercent").value(40))
+				.andExpect(jsonPath("$.veryLargePercent").value(200))
+				.andExpect(jsonPath("$.target").value(80));
+
+		for (String invalid : new String[]{",\"verySmallPercent\":0", ",\"verySmallPercent\":80", ",\"smallPercent\":101", ",\"largePercent\":99",
+				",\"largePercent\":150", ",\"veryLargePercent\":1001", ",\"target\":0", ",\"target\":10001"}) {
+			mockMvc.perform(put("/api/settings/logements").contentType(MediaType.APPLICATION_JSON).content(body.formatted(invalid)))
+					.andExpect(status().isBadRequest());
+		}
+
+		// Sans seuils ni objectif : valeurs par défaut
+		mockMvc.perform(put("/api/settings/logements").contentType(MediaType.APPLICATION_JSON).content(body.formatted("")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.verySmallPercent").value(50))
+				.andExpect(jsonPath("$.smallPercent").value(80))
+				.andExpect(jsonPath("$.largePercent").value(120))
+				.andExpect(jsonPath("$.veryLargePercent").value(150))
+				.andExpect(jsonPath("$.target").doesNotExist());
+	}
+
+	@Test
 	@WithMockUser(roles = "GESTIONNAIRE")
 	void testHousingSettings_ReservedToAdminsAndSupervisors() throws Exception {
 		mockMvc.perform(get("/api/settings/logements")).andExpect(status().isForbidden());

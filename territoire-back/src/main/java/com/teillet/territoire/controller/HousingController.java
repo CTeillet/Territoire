@@ -1,5 +1,6 @@
 package com.teillet.territoire.controller;
 
+import com.teillet.territoire.dto.HousingBalanceDto;
 import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingCorrectionDto;
 import com.teillet.territoire.dto.HousingCorrectionRequestDto;
@@ -12,7 +13,9 @@ import com.teillet.territoire.dto.HousingPreviewDto;
 import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.dto.HousingSourceStatusDto;
 import com.teillet.territoire.enums.AuditAction;
+import com.teillet.territoire.enums.HousingBalanceItem;
 import com.teillet.territoire.record.HousingCorrection;
+import com.teillet.territoire.service.IHousingBalanceService;
 import com.teillet.territoire.service.IHousingCorrectionService;
 import com.teillet.territoire.service.IHousingEstimateService;
 import com.teillet.territoire.service.impl.AuditService;
@@ -43,6 +46,7 @@ import java.util.UUID;
 public class HousingController {
 	private final IHousingEstimateService housingEstimateService;
 	private final IHousingCorrectionService housingCorrectionService;
+	private final IHousingBalanceService housingBalanceService;
 	private final AuditService auditService;
 
 	@GetMapping("/territoires")
@@ -87,6 +91,23 @@ public class HousingController {
 	public HousingFarPageDto getFar(@RequestParam(name = "recherche", defaultValue = "") String search,
 									@RequestParam(name = "page", defaultValue = "0") int page) {
 		return housingEstimateService.getFar(search, page);
+	}
+
+	/** Bilan global et par commune, avec les territoires à comparer. */
+	@GetMapping("/bilan")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public HousingBalanceDto getBalance() {
+		return housingBalanceService.getBalance();
+	}
+
+	/** Bâtiments derrière un chiffre du bilan. */
+	@GetMapping("/bilan/batiments")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public HousingFarPageDto getBalanceBuildings(@RequestParam(name = "poste") HousingBalanceItem item,
+												 @RequestParam(name = "commune", defaultValue = "") String commune,
+												 @RequestParam(name = "recherche", defaultValue = "") String search,
+												 @RequestParam(name = "page", defaultValue = "0") int page) {
+		return housingBalanceService.getBuildings(item, commune, search, page);
 	}
 
 	@GetMapping("/batiments/{groupId}")

@@ -103,6 +103,11 @@ final class HousingEstimator {
 		return ids;
 	}
 
+	/** Nombre inconnu, mais le bâtiment pourrait être habité. */
+	static boolean isUnknownToCheck(HousingBuildings buildings) {
+		return buildings.housingCount() == null && buildings.usage() == null && buildings.area() >= UNKNOWN_MIN_AREA;
+	}
+
 	private static TerritoryHousingDto excluded(UUID territoryId) {
 		return new TerritoryHousingDto(territoryId, HousingStatus.EXCLUDED, null, null, 0, 0, 0, 0, 0, 0, 0, 0);
 	}
@@ -137,7 +142,7 @@ final class HousingEstimator {
 				}
 			} else if (buildings.housingCount() == null) {
 				unknown++;
-				if (buildings.usage() == null && buildings.area() >= UNKNOWN_MIN_AREA) {
+				if (isUnknownToCheck(buildings)) {
 					unknownToCheck++;
 				}
 			} else if (buildings.housingCount() == 0) {

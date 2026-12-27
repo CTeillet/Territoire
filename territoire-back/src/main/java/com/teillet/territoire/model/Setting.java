@@ -65,6 +65,23 @@ public class Setting {
     @Column(name = "housing_nearby_meters")
     private Integer housingNearbyMeters;
 
+    /** Seuils des catégories d'équilibre, en % de la référence. Null = 50, 80, 120 et 150 %. */
+    @Column(name = "housing_very_small_percent")
+    private Integer housingVerySmallPercent;
+
+    @Column(name = "housing_small_percent")
+    private Integer housingSmallPercent;
+
+    @Column(name = "housing_large_percent")
+    private Integer housingLargePercent;
+
+    @Column(name = "housing_very_large_percent")
+    private Integer housingVeryLargePercent;
+
+    /** Logements voulus par territoire. Null = aucun objectif. */
+    @Column(name = "housing_target")
+    private Integer housingTarget;
+
     /** Dernier message WhatsApp parti (tous messages confondus). Écrit par SettingRepository, jamais par save(). */
     @Column(name = "whatsapp_last_success_at")
     private java.time.Instant whatsappLastSuccessAt;

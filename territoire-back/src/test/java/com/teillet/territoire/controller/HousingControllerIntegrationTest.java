@@ -10,6 +10,7 @@ import com.teillet.territoire.dto.HousingOverviewDto;
 import com.teillet.territoire.dto.HousingPreviewDto;
 import com.teillet.territoire.dto.TerritoryHousingDto;
 import com.teillet.territoire.enums.AuditAction;
+import com.teillet.territoire.enums.HousingBalanceItem;
 import com.teillet.territoire.enums.HousingCorrectionKind;
 import com.teillet.territoire.enums.HousingOrigin;
 import com.teillet.territoire.enums.HousingPlacement;
@@ -19,6 +20,7 @@ import com.teillet.territoire.enums.HousingStatus;
 import com.teillet.territoire.record.HousingAppliedCorrection;
 import com.teillet.territoire.record.HousingCorrection;
 import com.teillet.territoire.record.HousingPart;
+import com.teillet.territoire.service.IHousingBalanceService;
 import com.teillet.territoire.service.IHousingCorrectionService;
 import com.teillet.territoire.service.IHousingEstimateService;
 import com.teillet.territoire.service.impl.AuditService;
@@ -53,7 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class HousingControllerIntegrationTest {
 	private static final String TERRITORY = "/api/logements/territoires/" + UUID.randomUUID();
 	private static final List<String> RESTRICTED = List.of(TERRITORY + "/batiments", "/api/logements/controle", "/api/logements/controle/eloignes",
-			"/api/logements/batiments/g1", "/api/logements/sources");
+			"/api/logements/batiments/g1", "/api/logements/sources", "/api/logements/bilan", "/api/logements/bilan/batiments?poste=ALL");
 	private static final HousingCorrection CORRECTION = new HousingCorrection(UUID.randomUUID(), "g1", HousingCorrectionKind.DISTRIBUTION, null, 40, 5,
 			List.of(new HousingPart(UUID.randomUUID(), "R-12", 30)), Map.of(), "Vu sur place", HousingOrigin.MANUAL, "a@b.fr", Instant.EPOCH,
 			null, null, null, "1 Rue Haute");
@@ -69,6 +71,8 @@ class HousingControllerIntegrationTest {
 
 	@MockitoBean
 	private IHousingEstimateService housingEstimateService;
+	@MockitoBean
+	private IHousingBalanceService housingBalanceService;
 	@MockitoBean
 	private IHousingCorrectionService housingCorrectionService;
 	@MockitoBean
@@ -109,6 +113,16 @@ class HousingControllerIntegrationTest {
 		mockMvc.perform(post(TERRITORY + "/apercu").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.after.housingCount").value(65))
 				.andExpect(jsonPath("$.buildings[0].geometry.type").value("MultiPolygon"));
+	}
+
+	@Test
+	@WithMockUser(roles = "SUPERVISEUR")
+	void balanceListsTheBuildingsOfAnItem() throws Exception {
+		when(housingBalanceService.getBuildings(HousingBalanceItem.OUTSIDE, "Juvisy", "", 1)).thenReturn(new HousingFarPageDto(70, 300, 1, 50, List.of()));
+		mockMvc.perform(get("/api/logements/bilan")).andExpect(status().isOk());
+		mockMvc.perform(get("/api/logements/bilan/batiments?poste=OUTSIDE&commune=Juvisy&page=1")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.total").value(70));
+		mockMvc.perform(get("/api/logements/bilan/batiments?poste=AUTRE")).andExpect(status().isBadRequest());
 	}
 
 	@Test

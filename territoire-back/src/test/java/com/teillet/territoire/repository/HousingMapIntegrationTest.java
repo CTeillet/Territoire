@@ -237,7 +237,7 @@ class HousingMapIntegrationTest {
 	}
 
 	private void configure(boolean enabled) {
-		when(settings.getHousingSettings()).thenReturn(new HousingSettingsDto(enabled, 95, 25));
+		when(settings.getHousingSettings()).thenReturn(HousingSettingsDto.builder().enabled(enabled).coveragePercent(95).nearbyMeters(25).build());
 	}
 
 	private static void activate() {

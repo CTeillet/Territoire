@@ -1,14 +1,19 @@
 package com.teillet.territoire.repository;
 
+import com.teillet.territoire.dto.HousingBalanceDto;
+import com.teillet.territoire.dto.HousingBalanceDto.CommuneBalanceDto;
 import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.TerritoryHousingDto;
+import com.teillet.territoire.enums.HousingBalanceItem;
 import com.teillet.territoire.enums.HousingPlacement;
 import com.teillet.territoire.enums.HousingStatus;
+import com.teillet.territoire.enums.TerritoryType;
 import com.teillet.territoire.service.ISettingService;
+import com.teillet.territoire.service.impl.HousingBalanceService;
 import com.teillet.territoire.service.impl.HousingEstimateService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -201,6 +206,28 @@ class HousingEstimateIntegrationTest {
 		assertEquals(HousingStatus.EXCLUDED, total(west).status());
 	}
 
+	@Test
+	void balanceReadsEveryBuildingOnce() {
+		activate();
+		jdbc.update("UPDATE territory SET type = 'HOUSE' WHERE id = ?", west);
+		HousingBalanceService balanceService = new HousingBalanceService(service, new HousingBalanceRepository(jdbc), settings);
+
+		HousingBalanceDto balance = balanceService.getBalance();
+		CommuneBalanceDto town = balance.communes().getFirst();
+		assertEquals("Ville", town.name());
+		assertEquals("91326", town.inseeCode());
+		assertEquals(91, town.items().get(HousingBalanceItem.ALL).housing());
+		assertEquals(15, town.items().get(HousingBalanceItem.ASSIGNED).housing());
+		assertEquals(40, town.items().get(HousingBalanceItem.TO_DISTRIBUTE).housing());
+		assertEquals(25, town.items().get(HousingBalanceItem.OUTSIDE).housing());
+		assertEquals(2, balance.territories().size());
+		assertEquals(TerritoryType.HOUSE, balance.territories().stream().filter(t -> t.id().equals(west)).findFirst().orElseThrow().type());
+
+		HousingFarPageDto outside = balanceService.getBuildings(HousingBalanceItem.OUTSIDE, "Ville", "", 0);
+		assertEquals(List.of("loin", "proche", "loin-aussi"), outside.groups().stream().map(HousingGroupDto::id).toList());
+		assertEquals(1, balanceService.getBuildings(HousingBalanceItem.OUTSIDE, "", "RUE basse", 0).total());
+	}
+
 	private TerritoryHousingDto total(UUID territoryId) {
 		List<TerritoryHousingDto> totals = service.getOverview(territoryId).territories();
 		assertEquals(1, totals.size());
@@ -213,7 +240,7 @@ class HousingEstimateIntegrationTest {
 	}
 
 	private void configure(boolean enabled, int coveragePercent, int nearbyMeters) {
-		when(settings.getHousingSettings()).thenReturn(new HousingSettingsDto(enabled, coveragePercent, nearbyMeters));
+		when(settings.getHousingSettings()).thenReturn(HousingSettingsDto.builder().enabled(enabled).coveragePercent(coveragePercent).nearbyMeters(nearbyMeters).build());
 	}
 
 	private static void activate() {

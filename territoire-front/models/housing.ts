@@ -248,6 +248,13 @@ export interface HousingSettings {
   enabled: boolean;
   coveragePercent: number;
   nearbyMeters: number;
+  /** Seuils des catégories du bilan, en % de la référence. */
+  verySmallPercent: number;
+  smallPercent: number;
+  largePercent: number;
+  veryLargePercent: number;
+  /** Logements voulus par territoire, null sans objectif. */
+  target: number | null;
 }
 
 export const HOUSING_REVIEW: Record<HousingReview, string> = {

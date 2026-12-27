@@ -11,6 +11,7 @@ import { jsonResponse, mockApi, renderWithRole } from "../test-utils";
 import {
   housingGroup,
   housingOverview,
+  housingSettings,
   noHousing,
   territoryHousing,
 } from "../mocks/housing";
@@ -168,7 +169,7 @@ describe("Logements sur la fiche d'un territoire", () => {
 });
 
 describe("Réglages des logements", () => {
-  const settings = { enabled: true, coveragePercent: 95, nearbyMeters: 25 };
+  const settings = housingSettings();
 
   it("vérifie les bornes puis enregistre", async () => {
     const api = mockApi({
@@ -197,6 +198,41 @@ describe("Réglages des logements", () => {
       enabled: false,
       coveragePercent: 90,
       nearbyMeters: 0,
+      verySmallPercent: 50,
+      smallPercent: 80,
+      largePercent: 120,
+      veryLargePercent: 150,
+      target: null,
+    });
+  });
+
+  it("vérifie les seuils des catégories et l'objectif", async () => {
+    const api = mockApi({
+      "GET /api/settings/logements": settings,
+      "PUT /api/settings/logements": (init?: RequestInit) =>
+        JSON.parse(String(init?.body)),
+    });
+    renderWithRole(<HousingSection />, "ADMIN");
+    const small = screen.getByLabelText("Petit : moins de (%)");
+    await waitFor(() => expect(small).toHaveValue(80));
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+
+    fireEvent.change(small, { target: { value: "50" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("croissants");
+    expect(save).toBeDisabled();
+    fireEvent.change(small, { target: { value: "75" } });
+
+    const target = screen.getByLabelText(/Objectif de logements/);
+    fireEvent.change(target, { target: { value: "0" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("L'objectif va de 1");
+    expect(save).toBeDisabled();
+    fireEvent.change(target, { target: { value: "80" } });
+
+    await userEvent.click(save);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(JSON.parse(String(api.mock.calls.at(-1)![1]?.body))).toMatchObject({
+      smallPercent: 75,
+      target: 80,
     });
   });
 
