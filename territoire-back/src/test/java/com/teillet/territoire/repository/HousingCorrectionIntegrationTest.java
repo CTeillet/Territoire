@@ -242,6 +242,10 @@ class HousingCorrectionIntegrationTest {
 		assertEquals(List.of("Ouest", "Est"), detail.breakdown().constructions().stream().map(HousingBreakdownDto.ConstructionDto::place).toList());
 		assertEquals(17.5, detail.breakdown().constructions().getFirst().height());
 		assertNull(detail.breakdown().constructions().getLast().height(), "inconnue : import d'avant la V15");
+		for (String shape : List.of("\"p1\"", "\"p2\"", "coordinates")) {
+			assertTrue(detail.shapes().contains(shape), detail::shapes);
+		}
+		assertEquals("{}", service.getGroup("deborde").shapes(), "sans détail des constructions");
 		assertTrue(single(service.getControl().shared(), "partage").insights().contains(HousingInsight.PROPOSAL));
 		assertEquals(15, total(west).housingCount(), "rien n'est compté avant validation");
 

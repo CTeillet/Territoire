@@ -11,11 +11,12 @@ import java.util.UUID;
  * Tout ce qui permet de décider pour un bâtiment.
  *
  * @param geometry    emprise en GeoJSON
+ * @param shapes      emprise en GeoJSON de chaque construction, par identifiant ; elles sont détaillées dans breakdown
  * @param territories territoires touchés ou proches, avec leur forme
  * @param sources     nombre de logements d'après chaque source, chargée ou non
  * @param history     anciennes corrections, la dernière d'abord
  */
-public record HousingGroupDetailDto(HousingGroupDto group, @JsonRawValue String geometry, List<NeighbourDto> territories,
+public record HousingGroupDetailDto(HousingGroupDto group, @JsonRawValue String geometry, @JsonRawValue String shapes, List<NeighbourDto> territories,
 									List<SourceValueDto> sources, List<HousingHypothesisDto> hypotheses, HousingBreakdownDto breakdown,
 									List<HousingCorrectionDto> history) {
 

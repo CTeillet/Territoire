@@ -199,6 +199,8 @@ export interface HousingGroup {
 export interface HousingGroupDetail {
   group: HousingGroup;
   geometry: Geometry;
+  /** Emprise de chaque construction, par identifiant (cf. breakdown). */
+  shapes: Record<string, Geometry>;
   territories: (HousingGroup["territories"][number] & {
     geometry: Geometry;
   })[];

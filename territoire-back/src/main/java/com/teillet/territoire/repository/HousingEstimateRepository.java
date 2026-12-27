@@ -154,6 +154,14 @@ public class HousingEstimateRepository {
 				String.class, importId, groupId);
 	}
 
+	/** Emprise de chaque construction d'un bâtiment : objet JSON, de l'identifiant à la géométrie. */
+	public String findShapes(UUID importId, String groupId) {
+		return jdbc.queryForObject("""
+				SELECT coalesce(json_object_agg(construction_id, ST_AsGeoJSON(ST_Transform(geom, 4326), 7)::json), '{}')::text
+				FROM public.housing_construction WHERE import_id = ? AND group_id = ?
+				""", String.class, importId, groupId);
+	}
+
 	/** Territoires à cette distance au plus d'un bâtiment, avec leur forme, le plus couvrant puis le plus proche d'abord. */
 	public List<Neighbour> findNeighbours(UUID importId, String groupId, int meters) {
 		return jdbc.query("""

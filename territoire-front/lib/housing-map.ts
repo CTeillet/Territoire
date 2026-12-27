@@ -75,6 +75,16 @@ export const mapLocale = (title: string) => ({
   "Map.Title": title,
 });
 
+/** Carte au milieu d'une longue page, qui ne doit pas retenir le défilement (`cooperativeGestures`). */
+export const COOPERATIVE_LOCALE = {
+  "CooperativeGesturesHandler.WindowsHelpText":
+    "Ctrl + molette pour zoomer sur la carte",
+  "CooperativeGesturesHandler.MacHelpText":
+    "⌘ + défilement pour zoomer sur la carte",
+  "CooperativeGesturesHandler.MobileHelpText":
+    "Deux doigts pour déplacer la carte",
+};
+
 /** Plan IGN avec ses thèmes, ou de quoi écrire les noms s'il est injoignable. */
 export const planOrBlank = (
   plan: StyleSpecification | null,
@@ -702,12 +712,17 @@ export function stripesImage(id: string) {
   const state = HOUSING_MAP_CATEGORIES[
     id.slice(STRIPES.length) as HousingMapCategory
   ] as { color: string } | undefined;
+  return stripes(state?.color ?? "#d1d5db");
+}
+
+/** Rayures horizontales de cette couleur sur fond blanc, 8 pixels de côté. */
+export function stripes(color: string) {
   const size = 8;
   const rgba = (color: string) => [
     ...[1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16)),
     255,
   ];
-  const stroke = rgba(state?.color ?? "#d1d5db");
+  const stroke = rgba(color);
   const gap = rgba("#ffffff");
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++)

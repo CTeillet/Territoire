@@ -12,19 +12,14 @@ import {
   balanceMapStyle,
   balanceSelected,
 } from "@/lib/housing-balance-map";
-import { FLAT_MAP, mapLocale } from "@/lib/housing-map";
+import { COOPERATIVE_LOCALE, FLAT_MAP, mapLocale } from "@/lib/housing-map";
 import { loadIgnStyle } from "@/lib/ign-plan";
 import { MapBounds } from "@/models/housing-map";
 import { PlanTheme } from "@/models/plan-theme";
 
 const LOCALE = {
   ...mapLocale("Carte des écarts"),
-  "CooperativeGesturesHandler.WindowsHelpText":
-    "Ctrl + molette pour zoomer sur la carte",
-  "CooperativeGesturesHandler.MacHelpText":
-    "⌘ + défilement pour zoomer sur la carte",
-  "CooperativeGesturesHandler.MobileHelpText":
-    "Deux doigts pour déplacer la carte",
+  ...COOPERATIVE_LOCALE,
 };
 const FIT = { padding: 24, maxZoom: 16 };
 

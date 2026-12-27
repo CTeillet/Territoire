@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -47,6 +47,12 @@ import {
   saveHousingCorrection,
   withdrawHousingCorrection,
 } from "@/lib/housing-api";
+import {
+  hasRelief,
+  readRelief,
+  saveRelief,
+} from "@/lib/housing-building-relief";
+import { heightLabel } from "@/lib/housing-map";
 import { housingMapUrl } from "@/lib/housing-map-state";
 import {
   housingBuildingUrl,
@@ -54,6 +60,7 @@ import {
   readHousingReview,
   saveHousingReview,
 } from "@/lib/housing-review";
+import { hasWebGL } from "@/lib/ign-plan";
 import {
   closeTerritories,
   correctionText,
@@ -69,6 +76,11 @@ import { canManageSettings } from "@/models/role";
 
 const HousingBuildingMap = dynamic(
   () => import("@/components/housing/housing-building-map"),
+  { ssr: false }
+);
+
+const HousingBuildingRelief = dynamic(
+  () => import("@/components/housing/housing-building-relief"),
   { ssr: false }
 );
 
@@ -143,6 +155,8 @@ function HousingBuilding({ groupId }: { groupId: string }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [position] = useState(() => housingReviewPosition(groupId));
+  // Gardé d'un bâtiment à l'autre
+  const [relief, setRelief] = useState(readRelief);
   const formCard = useRef<HTMLDivElement>(null);
 
   // Pour reprendre la liste à cet endroit
@@ -171,6 +185,11 @@ function HousingBuilding({ groupId }: { groupId: string }) {
       cancelled = true;
     };
   }, [allowed, groupId]);
+
+  const reliefPossible = useMemo(
+    () => detail !== null && hasRelief(detail) && hasWebGL(),
+    [detail]
+  );
 
   if (!allowed) return null;
   if (error || !detail) {
@@ -298,7 +317,20 @@ function HousingBuilding({ groupId }: { groupId: string }) {
         <Card>
           <CardHeader>
             <CardTitle>Emplacement</CardTitle>
-            <CardAction>
+            <CardAction className="flex flex-wrap justify-end gap-2">
+              {reliefPossible && (
+                <Button
+                  variant={relief ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={relief}
+                  onClick={() => {
+                    setRelief(!relief);
+                    saveRelief(!relief);
+                  }}
+                >
+                  Relief
+                </Button>
+              )}
               <Button asChild variant="outline" size="sm">
                 <Link href={housingMapUrl({ batiment: group.id })}>
                   Voir sur la carte
@@ -307,7 +339,11 @@ function HousingBuilding({ groupId }: { groupId: string }) {
             </CardAction>
           </CardHeader>
           <CardContent className="space-y-3">
-            <HousingBuildingMap detail={detail} />
+            {reliefPossible && relief ? (
+              <HousingBuildingRelief detail={detail} />
+            ) : (
+              <HousingBuildingMap detail={detail} />
+            )}
             <ul className="text-sm">
               {closeTerritories(detail).map((territory) => (
                 <li key={territory.id}>
@@ -325,6 +361,8 @@ function HousingBuilding({ groupId }: { groupId: string }) {
               {[
                 group.usage,
                 `${group.area.toLocaleString("fr-FR")} m² au sol`,
+                breakdown.constructions.length > 0 &&
+                  heightLabel(breakdown.constructions),
                 group.fictiveGeometry && "emplacement approximatif",
                 group.id,
               ]
