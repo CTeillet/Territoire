@@ -5,6 +5,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.teillet.territoire.dto.AccessSettingsDto;
 import com.teillet.territoire.dto.DurationSettingsDto;
+import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.MapThemeSettingsDto;
 import com.teillet.territoire.enums.MapView;
 import com.teillet.territoire.enums.PlanTheme;
@@ -52,6 +53,8 @@ public class SettingService implements ISettingService {
 
     /** Durée d'attribution et d'attente tant qu'elles n'ont pas été réglées dans les paramètres. */
     public static final int DEFAULT_DURATION_MONTHS = 4;
+    private static final int DEFAULT_HOUSING_COVERAGE_PERCENT = 95;
+    private static final int DEFAULT_HOUSING_NEARBY_METERS = 25;
 
     private final SettingRepository settingRepository;
     private final MessageTemplateRenderer templateRenderer;
@@ -143,6 +146,26 @@ public class SettingService implements ISettingService {
         s.setPendingDurationMonths(durations.getPendingDurationMonths());
         settingRepository.save(s);
         return getDurationSettings();
+    }
+
+    @Override
+    public HousingSettingsDto getHousingSettings() {
+        Setting s = getSingleton();
+        return HousingSettingsDto.builder()
+                .enabled(Optional.ofNullable(s.getHousingEnabled()).orElse(true))
+                .coveragePercent(Optional.ofNullable(s.getHousingCoveragePercent()).orElse(DEFAULT_HOUSING_COVERAGE_PERCENT))
+                .nearbyMeters(Optional.ofNullable(s.getHousingNearbyMeters()).orElse(DEFAULT_HOUSING_NEARBY_METERS))
+                .build();
+    }
+
+    @Override
+    public HousingSettingsDto updateHousingSettings(HousingSettingsDto settings) {
+        Setting s = getSingleton();
+        s.setHousingEnabled(settings.getEnabled());
+        s.setHousingCoveragePercent(settings.getCoveragePercent());
+        s.setHousingNearbyMeters(settings.getNearbyMeters());
+        settingRepository.save(s);
+        return getHousingSettings();
     }
 
     @Override

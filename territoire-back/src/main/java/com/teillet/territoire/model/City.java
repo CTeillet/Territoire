@@ -34,6 +34,13 @@ public class City implements Comparable<City> {
 	@Column(name = "color_hex")
 	private String colorHex;
 
+	/**
+	 * Zones d'activités (« Commerces ») : ses territoires sont hors de l'estimation des logements, sans anomalie s'ils
+	 * n'en ont pas.
+	 */
+	@Column(nullable = false)
+	private boolean business;
+
 	@JsonSerialize(using = GeometrySerializer.class)
 	@JsonDeserialize(using = GeometryDeserializer.class)
 	@Column(name = "center", columnDefinition = "geometry(Point, 4326)", nullable = false)

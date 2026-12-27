@@ -15,6 +15,8 @@ import { LostBadge } from "@/components/territory/lost-badge";
 import { TerritoryStatusBadge } from "@/components/territory/territory-status-badge";
 import { LastVisit } from "@/components/territory/last-visit";
 import { compareLastVisits } from "@/lib/dates";
+import { HousingCount } from "@/components/housing/housing-count";
+import { housingText } from "@/models/housing";
 
 export const COLUMNS_ID_TRANSLATIONS = {
   actions: "Actions",
@@ -23,6 +25,7 @@ export const COLUMNS_ID_TRANSLATIONS = {
   city: "Ville",
   status: "Statut",
   type: "Type",
+  housing: "Logements (estimation)",
   lastVisitedOn: "Parcouru pour la dernière fois le",
   assignedTo: "Assigné à",
   assignedOn: "Assigné le",
@@ -201,6 +204,42 @@ export const territoryDataColumns: ColumnDef<
     },
   },
 ];
+
+const housingColumn: ColumnDef<DataTableFeatures, Territory, unknown> = {
+  id: "housing",
+  // Texte complet pour le filtre et l'export (« ≥ 65 · Partiel ») ; un nombre seul reste un nombre
+  accessorFn: ({ housing }) =>
+    !housing
+      ? ""
+      : housing.status === "COMPLETE"
+        ? housing.housingCount
+        : housingText(housing),
+  header: ({ column }) => (
+    <DataTableColumnHeader
+      className={"text-center"}
+      column={column}
+      title={COLUMNS_ID_TRANSLATIONS.housing}
+    />
+  ),
+  cell: ({ row }) =>
+    row.original.housing && <HousingCount housing={row.original.housing} />,
+  filterFn: "includesString",
+  // Sans nombre certain (à répartir, inconnu, non concerné) : avant le plus petit
+  sortFn: (rowA, rowB) =>
+    sortableHousing(rowA.original) - sortableHousing(rowB.original),
+};
+
+const sortableHousing = ({ housing }: Territory) =>
+  !housing || housing.housingCount === null
+    ? -2
+    : housing.status === "TO_DISTRIBUTE" && housing.housingCount === 0
+      ? -1
+      : housing.housingCount;
+
+/** Les colonnes de la page Territoires, avec les logements après le type. */
+export const territoryDataColumnsWithHousing = territoryDataColumns.flatMap(
+  (column) => (column.id === "type" ? [column, housingColumn] : [column])
+);
 
 // Colonnes de l'attribution en cours : sans objet pour un territoire qui n'est pas attribué
 const ASSIGNMENT_COLUMNS = new Set(["assignedTo", "assignedOn", "waitedFor"]);

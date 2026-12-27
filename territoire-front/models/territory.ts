@@ -4,6 +4,7 @@ import { Feature, FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import { Assignment } from "@/models/assignment";
 import { City } from "@/models/city";
 import { TerritoryType } from "@/models/territory-type";
+import { TerritoryHousing } from "@/models/housing";
 
 export interface PolygonProperties {
   type: PolygonType | MultiPolygon;
@@ -30,6 +31,8 @@ export interface Territory {
   waitedFor: string;
   assignedTo: string;
   territoryMapId?: string;
+  /** Logements estimés, ajoutés par la page Territoires (cf. lib/housing-api) ; absents de l'API des territoires. */
+  housing?: TerritoryHousing;
 }
 
 export interface SimplifiedTerritory {

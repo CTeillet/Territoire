@@ -22,6 +22,38 @@ const bodyOf = (api: ReturnType<typeof mockApi>, method: string) =>
     String(api.mock.calls.find(([, init]) => init?.method === method)![1]?.body)
   );
 
+describe("Zones d'activités", () => {
+  const city = {
+    id: "c1",
+    name: "Commerces",
+    zipCode: "91420",
+    business: false,
+  };
+  const checkbox = () =>
+    screen.findByRole("checkbox", { name: /Commerces : zone d'activités/ });
+
+  it("marque une ville, ou dit pourquoi c'est impossible", async () => {
+    const api = mockApi({
+      "GET /api/villes": [city],
+      "PATCH /api/villes/c1/zone-activites": { ...city, business: true },
+    });
+    renderWithStore(<CityManager />);
+    await userEvent.click(await checkbox());
+    await waitFor(async () => expect(await checkbox()).toBeChecked());
+    expect(bodyOf(api, "PATCH")).toEqual({ business: true });
+
+    mockApi({
+      "PATCH /api/villes/c1/zone-activites": jsonResponse(
+        { error: "Refusé" },
+        403
+      ),
+    });
+    await userEvent.click(await checkbox());
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(await checkbox()).toBeChecked();
+  });
+});
+
 describe("Gestion des utilisateurs", () => {
   // u1 = utilisateur connecté (cf. test-utils)
   const users = [

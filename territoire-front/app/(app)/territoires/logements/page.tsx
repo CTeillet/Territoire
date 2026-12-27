@@ -1,0 +1,247 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, Building2 } from "lucide-react";
+import { FarHousing } from "@/components/housing/far-housing";
+import { HousingGroupList } from "@/components/housing/housing-group-list";
+import { HousingSource } from "@/components/housing/housing-source";
+import {
+  EmptyState,
+  LoadingState,
+  PageContainer,
+  PageHeader,
+} from "@/components/shared/page-layout";
+import { SearchInput } from "@/components/shared/search-input";
+import { StatCard } from "@/components/shared/ui/stat-card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/hooks/use-auth";
+import { fetchHousingControl } from "@/lib/housing-api";
+import { filterBySearch } from "@/lib/search";
+import { HousingControl, HousingGroup } from "@/models/housing";
+import { canManageSettings } from "@/models/role";
+
+type Category = "shared" | "overflow" | "nearby" | "business";
+
+const housingOf = (groups: HousingGroup[]) =>
+  groups.reduce((sum, group) => sum + (group.housingCount ?? 0), 0);
+
+/** Contrôle de l'estimation des logements : bâtiments qui ne sont comptés dans aucun territoire, et pourquoi. */
+export default function HousingControlPage() {
+  const router = useRouter();
+  const { isAuthenticated, user } = useAuth();
+  const allowed = isAuthenticated && canManageSettings(user?.role);
+  const [control, setControl] = useState<HousingControl | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [category, setCategory] = useState<Category>("shared");
+  const [search, setSearch] = useState("");
+  const [showFar, setShowFar] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated) router.push("/login");
+    else if (!allowed) router.push("/territoires");
+  }, [isAuthenticated, allowed, router]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    let cancelled = false;
+    fetchHousingControl()
+      .then((result) => {
+        if (!cancelled) setControl(result);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [allowed]);
+
+  const shown = useMemo(
+    () =>
+      control
+        ? filterBySearch(control[category], search, (group) => [
+            ...group.addresses,
+            ...group.territories.map((territory) => territory.name),
+            group.id,
+          ])
+        : [],
+    [control, category, search]
+  );
+
+  if (!allowed) return null;
+
+  const header = (
+    <PageHeader
+      title="Contrôle des logements"
+      description="Bâtiments avec logements qui ne sont comptés dans aucun territoire"
+    />
+  );
+  if (error || !control) {
+    return (
+      <PageContainer>
+        {header}
+        {error ? (
+          <EmptyState
+            icon={AlertTriangle}
+            title="Contrôle indisponible"
+            description={error}
+          />
+        ) : (
+          <LoadingState message="Calcul des logements..." />
+        )}
+      </PageContainer>
+    );
+  }
+
+  const { overview } = control;
+  if (!overview.source) {
+    return (
+      <PageContainer>
+        {header}
+        <EmptyState
+          icon={Building2}
+          title={
+            overview.enabled
+              ? "Aucune donnée de logements"
+              : "Estimation désactivée"
+          }
+          description={
+            overview.enabled
+              ? "Les données de la BDNB se chargent depuis le serveur (README > Estimation des logements)."
+              : "Elle s'active dans Paramètres > Réglages."
+          }
+        />
+      </PageContainer>
+    );
+  }
+
+  const categories: { value: Category; label: string; help: string }[] = [
+    {
+      value: "shared",
+      label: "À répartir",
+      help: "À cheval sur plusieurs territoires. Le pourcentage est la part du bâtiment au sol dans chaque territoire, pas celle des logements.",
+    },
+    {
+      value: "overflow",
+      label: "Débords",
+      help: `Dans un seul territoire, mais à moins de ${overview.coveragePercent} %.`,
+    },
+    {
+      value: "nearby",
+      label: "Hors territoire",
+      help: `Dans aucun territoire, à ${overview.nearbyMeters} m au plus de l'un d'eux.`,
+    },
+    {
+      value: "business",
+      label: "Zones d'activités",
+      help: "Bâtiments avec logements dans une zone d'activités, à vérifier.",
+    },
+  ];
+  const counted = overview.territories.reduce(
+    (sum, territory) => sum + (territory.housingCount ?? 0),
+    0
+  );
+
+  return (
+    <PageContainer>
+      {header}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard
+          title="Logements comptés"
+          value={counted.toLocaleString("fr-FR")}
+        />
+        <StatCard
+          title="À répartir"
+          value={housingOf(control.shared).toLocaleString("fr-FR")}
+        />
+        <StatCard
+          title="Débords à vérifier"
+          value={housingOf(control.overflow).toLocaleString("fr-FR")}
+        />
+        <StatCard
+          title={`Hors territoire, à ${overview.nearbyMeters} m au plus`}
+          value={housingOf(control.nearby).toLocaleString("fr-FR")}
+        />
+      </div>
+      <HousingSource overview={overview} />
+
+      <Tabs
+        value={category}
+        onValueChange={(value) => setCategory(value as Category)}
+      >
+        {/* Téléphone : les onglets ne tiennent pas sur la largeur, une liste déroulante les remplace */}
+        <Select
+          value={category}
+          onValueChange={(value) => setCategory(value as Category)}
+        >
+          <SelectTrigger aria-label="Catégorie" className="w-full md:hidden">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {categories.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label} ({control[value].length})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <TabsList className="hidden md:inline-flex">
+          {categories.map(({ value, label }) => (
+            <TabsTrigger key={value} value={value}>
+              {label} ({control[value].length})
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Rechercher une adresse, un territoire..."
+          label="Rechercher un bâtiment"
+        />
+        {categories.map(({ value, help }) => (
+          <TabsContent key={value} value={value}>
+            <Card>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">{help}</p>
+                <HousingGroupList
+                  key={search}
+                  groups={shown}
+                  emptyMessage="Aucun bâtiment."
+                />
+                {value === "nearby" && (
+                  <div className="space-y-3 border-t pt-4">
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="show-far"
+                        checked={showFar}
+                        onCheckedChange={(checked) =>
+                          setShowFar(checked === true)
+                        }
+                      />
+                      <Label htmlFor="show-far">
+                        Afficher aussi les bâtiments à plus de{" "}
+                        {overview.nearbyMeters} m
+                      </Label>
+                    </div>
+                    {showFar && <FarHousing search={search.trim()} />}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        ))}
+      </Tabs>
+    </PageContainer>
+  );
+}

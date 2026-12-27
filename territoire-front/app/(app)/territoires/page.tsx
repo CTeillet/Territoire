@@ -8,7 +8,10 @@ import { AppDispatch, RootState } from "@/store/store";
 import { fetchTerritories } from "@/store/slices/territory-slice";
 import TerritoryMap from "@/components/territory/territory-map";
 import { DataTable } from "@/components/territory/territory-data-table";
-import { territoryDataColumns } from "@/components/territory/territory-data-columns";
+import {
+  territoryDataColumns,
+  territoryDataColumnsWithHousing,
+} from "@/components/territory/territory-data-columns";
 import { useAuth } from "@/hooks/use-auth";
 import { useRouter } from "next/navigation";
 import CreateTerritoryModal from "@/components/territory/create-territory-modal";
@@ -20,6 +23,8 @@ import {
 import { TerritoryCollection } from "@/models/territory";
 import { geoJsonCenter } from "@/lib/geo";
 import { cn } from "@/lib/utils";
+import { fetchHousingOverview } from "@/lib/housing-api";
+import { TerritoryHousing } from "@/models/housing";
 import {
   LoadingState,
   PageContainer,
@@ -68,6 +73,10 @@ const TerritoryPage = () => {
   const [visibleIds, setVisibleIds] = useState<string[] | null>(null);
   const [searchMode, setSearchMode] = useState<SearchMode>("territoire");
   const [address, setAddress] = useState<AddressSelection | null>(null);
+  // null : estimation pas encore reçue, désactivée ou sans données ; la colonne n'est alors pas affichée
+  const [housing, setHousing] = useState<Map<string, TerritoryHousing> | null>(
+    null
+  );
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -92,6 +101,22 @@ const TerritoryPage = () => {
     }
   }, [dispatch, isAuthenticated]);
 
+  // À part des territoires : la liste s'affiche sans attendre l'estimation, ni en dépendre
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    fetchHousingOverview()
+      .then(({ source, territories }) => {
+        if (!cancelled && source) {
+          setHousing(new Map(territories.map((t) => [t.territoryId, t])));
+        }
+      })
+      .catch((error: Error) => console.error(error.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
+
   const mapData = useMemo<TerritoryCollection | null>(() => {
     if (!territoriesGeojson || visibleIds === null) return territoriesGeojson;
     const visible = new Set(visibleIds);
@@ -104,8 +129,13 @@ const TerritoryPage = () => {
   }, [territoriesGeojson, visibleIds]);
 
   const tableData = useMemo(
-    () => territoriesGeojson?.features.map((f) => f.properties) ?? [],
-    [territoriesGeojson]
+    () =>
+      territoriesGeojson?.features.map(({ properties }) =>
+        housing
+          ? { ...properties, housing: housing.get(properties.id) }
+          : properties
+      ) ?? [],
+    [territoriesGeojson, housing]
   );
 
   // Les adresses proches des territoires sont proposées d'abord
@@ -187,7 +217,9 @@ const TerritoryPage = () => {
           )}
           {territoriesGeojson && (
             <DataTable
-              columns={territoryDataColumns}
+              columns={
+                housing ? territoryDataColumnsWithHousing : territoryDataColumns
+              }
               data={tableData}
               tableId="territories"
               // En recherche d'adresse : les territoires de l'adresse, le plus pertinent d'abord

@@ -1,0 +1,133 @@
+package com.teillet.territoire.repository;
+
+import com.teillet.territoire.record.HousingBuildings;
+import com.teillet.territoire.record.HousingContact;
+import com.teillet.territoire.record.HousingSource;
+import com.teillet.territoire.record.HousingTerritory;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.stereotype.Repository;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Lecture des données de logements (migration V11) et croisement avec les territoires, en Lambert-93. PostGIS trouve les
+ * bâtiments concernés et mesure les surfaces ; les règles sont dans HousingEstimator.
+ */
+@Repository
+@RequiredArgsConstructor
+public class HousingEstimateRepository {
+	private static final String BUILDINGS_COLUMNS = """
+			h.group_id, h.housing_count, h.has_land_record, h.main_usage, h.fictive_geometry""";
+	private static final String FAR_FILTER = """
+			FROM public.housing_group h
+			WHERE h.import_id = ? AND h.housing_count > 0
+			AND NOT EXISTS (SELECT 1 FROM unnest(?) k WHERE k = h.group_id)
+			AND (? = '' OR EXISTS (SELECT 1 FROM public.housing_group_address l
+				JOIN public.housing_address a ON a.import_id = l.import_id AND a.ban_key = l.ban_key
+				WHERE l.import_id = h.import_id AND l.group_id = h.group_id AND strpos(lower(a.label), lower(?)) > 0))
+			""";
+
+	private final JdbcTemplate jdbc;
+
+	/** Import des groupes de bâtiments de la version active. */
+	public Optional<HousingSource> findActiveSource() {
+		return jdbc.query("""
+				SELECT i.id, i.source, i.vintage, i.licence, i.perimeter, i.loaded_at
+				FROM public.housing_snapshot s
+				JOIN public.housing_snapshot_import si ON si.snapshot_id = s.id
+				JOIN public.housing_import i ON i.id = si.import_id
+				WHERE s.active AND i.source = 'BDNB'
+				""", (row, index) -> new HousingSource(row.getObject("id", UUID.class), row.getString("source"),
+				row.getString("vintage"), row.getString("licence"), row.getString("perimeter"),
+				row.getTimestamp("loaded_at").toInstant())).stream().findFirst();
+	}
+
+	/** Territoires en service, avec ou sans pâtés. */
+	public List<HousingTerritory> findTerritories() {
+		return jdbc.query("""
+				SELECT t.id, t.name, c.name AS city, c.business,
+					coalesce(string_agg(b.id::text, ',' ORDER BY b.id) FILTER (WHERE b.block IS NOT NULL), '') AS blocks
+				FROM public.territory t
+				JOIN public.city c ON c.id = t.city_id
+				LEFT JOIN public.block b ON b.territory_id = t.id
+				WHERE t.archived_at IS NULL
+				GROUP BY t.id, t.name, c.name, c.business
+				ORDER BY t.id
+				""", (row, index) -> new HousingTerritory(row.getObject("id", UUID.class), row.getString("name"),
+				row.getString("city"), row.getBoolean("business"), row.getString("blocks")));
+	}
+
+	/** Bâtiments dans un territoire ou à cette distance au plus, une ligne par bâtiment et par territoire. */
+	public List<HousingContact> findContacts(UUID importId, int nearbyMeters) {
+		return jdbc.query("""
+				WITH shape AS MATERIALIZED (
+					SELECT t.id, ST_CollectionExtract(ST_UnaryUnion(ST_Collect(ST_MakeValid(ST_Transform(b.block, 2154)))), 3) AS geom
+					FROM public.territory t
+					JOIN public.block b ON b.territory_id = t.id
+					WHERE t.archived_at IS NULL AND b.block IS NOT NULL
+					GROUP BY t.id
+				)
+				SELECT %s, shape.id AS territory_id, ST_Area(g.geom) AS area,
+					CASE WHEN ST_Intersects(g.geom, shape.geom) THEN ST_Area(ST_Intersection(g.geom, shape.geom)) ELSE 0 END AS shared_area,
+					ST_Distance(g.geom, shape.geom) AS distance
+				FROM shape
+				JOIN public.housing_group h ON ST_DWithin(h.geom, shape.geom, ?)
+				CROSS JOIN LATERAL (SELECT CASE WHEN h.valid_geometry THEN h.geom
+					ELSE ST_CollectionExtract(ST_MakeValid(h.geom), 3) END AS geom) g
+				WHERE h.import_id = ?
+				""".formatted(BUILDINGS_COLUMNS), (row, index) -> new HousingContact(BUILDINGS.mapRow(row, index),
+				row.getObject("territory_id", UUID.class), row.getDouble("shared_area"), row.getDouble("distance")),
+				nearbyMeters, importId);
+	}
+
+	/** Bâtiments avec logements hors de {@code excludedIds}, dont une adresse contient {@code search} (vide : tous). */
+	public FarTotals countFar(UUID importId, Collection<String> excludedIds, String search) {
+		return jdbc.queryForObject("SELECT count(*) AS buildings, coalesce(sum(h.housing_count), 0) AS housing " + FAR_FILTER,
+				(row, index) -> new FarTotals(row.getLong("buildings"), row.getLong("housing")),
+				importId, textArray(excludedIds), search, search);
+	}
+
+	public List<HousingBuildings> findFar(UUID importId, Collection<String> excludedIds, String search, int limit, long offset) {
+		return jdbc.query("SELECT " + BUILDINGS_COLUMNS + ", ST_Area(h.geom) AS area " + FAR_FILTER
+						+ "ORDER BY h.housing_count DESC, h.group_id LIMIT ? OFFSET ?", BUILDINGS,
+				importId, textArray(excludedIds), search, search, limit, offset);
+	}
+
+	/** Adresses de chaque bâtiment. */
+	public Map<String, List<String>> findAddresses(UUID importId, Collection<String> groupIds) {
+		Map<String, List<String>> addresses = new HashMap<>();
+		if (groupIds.isEmpty()) {
+			return addresses;
+		}
+		jdbc.query("""
+				SELECT l.group_id, a.label
+				FROM public.housing_group_address l
+				JOIN public.housing_address a ON a.import_id = l.import_id AND a.ban_key = l.ban_key
+				WHERE l.import_id = ? AND l.group_id = ANY (?) AND a.label IS NOT NULL
+				ORDER BY l.group_id, a.ban_key
+				""", row -> {
+			addresses.computeIfAbsent(row.getString("group_id"), id -> new ArrayList<>()).add(row.getString("label"));
+		}, importId, textArray(groupIds));
+		return addresses;
+	}
+
+	private static SqlArrayValue textArray(Collection<String> values) {
+		return new SqlArrayValue("text", values.toArray());
+	}
+
+	private static final RowMapper<HousingBuildings> BUILDINGS = (row, index) -> new HousingBuildings(row.getString("group_id"),
+			row.getObject("housing_count", Integer.class), row.getBoolean("has_land_record"), row.getString("main_usage"),
+			row.getBoolean("fictive_geometry"), row.getDouble("area"));
+
+	public record FarTotals(long buildings, long housing) {
+	}
+}

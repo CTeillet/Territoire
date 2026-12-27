@@ -1,6 +1,7 @@
 "use client";
 import { Building, ChevronDown, ChevronRight, Search } from "lucide-react";
 import {
+  canSeePage,
   dashboardItems,
   otherItems,
   territoryItems,
@@ -30,7 +31,6 @@ import { useIsClient } from "@/hooks/use-is-client";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import React, { useState } from "react";
-import { canSendAccess } from "@/lib/person-access-api";
 import { usePendingRequestCount } from "@/hooks/use-pending-request-count";
 import { toneMark } from "@/components/shared/tones";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,9 @@ export function AppSidebar() {
   const [territoryExpanded, setTerritoryExpanded] = useState(true);
   // La session n'est connue que du navigateur (cookies) : rien qui en dépende au rendu serveur ni à l'hydratation
   const isClient = useIsClient();
-  const canSeeRequests = isClient && canSendAccess(user?.role);
+  const isVisible = (item: { url: string }) =>
+    canSeePage(item.url, isClient ? user?.role : null);
+  const canSeeRequests = isVisible({ url: "/demandes" });
   // Sur téléphone, le menu recouvre la page : il se referme une fois la page choisie. La barre d'onglets y
   // affiche déjà le nombre de demandes : il n'est demandé qu'une fois.
   const { setOpenMobile, isMobile } = useSidebar();
@@ -168,14 +170,12 @@ export function AppSidebar() {
               {/* Territory sub-items */}
               {territoryExpanded && (
                 <div className="ml-6 border-l-2 border-sidebar-border pl-2">
-                  {territoryItems.map(renderMenuItem)}
+                  {territoryItems.filter(isVisible).map(renderMenuItem)}
                 </div>
               )}
 
               {/* Other items */}
-              {otherItems
-                .filter((item) => item.url !== "/demandes" || canSeeRequests)
-                .map(renderMenuItem)}
+              {otherItems.filter(isVisible).map(renderMenuItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

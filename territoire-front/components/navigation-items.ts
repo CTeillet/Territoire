@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Building,
+  Building2,
   Calendar,
   ChartBar,
   Clock,
@@ -12,6 +13,15 @@ import {
   Printer,
   Settings,
 } from "lucide-react";
+import { canSendAccess } from "@/lib/person-access-api";
+import { canManageSettings, Role } from "@/models/role";
+
+/** Rubriques réservées à certains rôles ; les autres sont visibles de tous. */
+export function canSeePage(url: string, role?: Role | null): boolean {
+  if (url === "/demandes") return canSendAccess(role);
+  if (url === "/territoires/logements") return canManageSettings(role);
+  return true;
+}
 
 /** Rubriques de l'application de gestion : menu latéral et recherche rapide (Ctrl+K). */
 // Menu items.
@@ -44,6 +54,11 @@ export const territoryItems = [
     title: "Impression des cartes",
     url: "/territoires/impression",
     icon: Printer,
+  },
+  {
+    title: "Contrôle des logements",
+    url: "/territoires/logements",
+    icon: Building2,
   },
 ];
 

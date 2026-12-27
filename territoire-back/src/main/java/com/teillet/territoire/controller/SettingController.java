@@ -2,6 +2,7 @@ package com.teillet.territoire.controller;
 
 import com.teillet.territoire.dto.AccessSettingsDto;
 import com.teillet.territoire.dto.DurationSettingsDto;
+import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.MapThemeSettingsDto;
 import com.teillet.territoire.service.ISettingService;
 import jakarta.validation.Valid;
@@ -66,6 +67,18 @@ class SettingController {
     @PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
     public ResponseEntity<DurationSettingsDto> updateDurationSettings(@Valid @RequestBody DurationSettingsDto durations) {
         return ResponseEntity.ok(settingService.updateDurationSettings(durations));
+    }
+
+    @GetMapping("/logements")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+    public ResponseEntity<HousingSettingsDto> getHousingSettings() {
+        return ResponseEntity.ok(settingService.getHousingSettings());
+    }
+
+    @PutMapping("/logements")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+    public ResponseEntity<HousingSettingsDto> updateHousingSettings(@Valid @RequestBody HousingSettingsDto settings) {
+        return ResponseEntity.ok(settingService.updateHousingSettings(settings));
     }
 
     /** Lu par tous : chaque carte de l'application montre les thèmes du Plan IGN réglés pour elle. */

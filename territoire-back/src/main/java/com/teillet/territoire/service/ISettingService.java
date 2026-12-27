@@ -2,6 +2,7 @@ package com.teillet.territoire.service;
 
 import com.teillet.territoire.dto.AccessSettingsDto;
 import com.teillet.territoire.dto.DurationSettingsDto;
+import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.MapThemeSettingsDto;
 import com.teillet.territoire.enums.MapView;
 import com.teillet.territoire.enums.PlanTheme;
@@ -33,6 +34,11 @@ public interface ISettingService {
     DurationSettingsDto getDurationSettings();
 
     DurationSettingsDto updateDurationSettings(DurationSettingsDto durations);
+
+    /** Réglages de l'estimation des logements (affichée, 95 % et 25 m tant qu'ils n'ont pas été réglés). */
+    HousingSettingsDto getHousingSettings();
+
+    HousingSettingsDto updateHousingSettings(HousingSettingsDto settings);
 
     /** Thèmes du Plan IGN de chaque carte ; une carte jamais réglée a ses thèmes par défaut. */
     MapThemeSettingsDto getMapThemes();

@@ -820,6 +820,11 @@ describe("SettingsTab", () => {
         assignmentDurationMonths: 4,
         pendingDurationMonths: 4,
       },
+      "GET /api/settings/logements": {
+        enabled: true,
+        coveragePercent: 95,
+        nearbyMeters: 25,
+      },
       "GET /api/settings/late-reminder-message": jsonResponse(""),
       "GET /api/settings/recapitulatif-retards": {
         recipients: [],
@@ -832,6 +837,7 @@ describe("SettingsTab", () => {
       "Territoires",
       "Durées",
       "Proclamateurs",
+      "Estimation des logements",
       "Relances",
       "Message de relance",
       "Récapitulatif des retards par e-mail",
