@@ -1,0 +1,226 @@
+package com.teillet.territoire.repository;
+
+import com.teillet.territoire.record.HousingImportRequest;
+import com.teillet.territoire.record.HousingImportSummary;
+import com.teillet.territoire.service.IHousingImportService.LoadResult;
+import com.teillet.territoire.service.impl.BdnbArchiveReader;
+import com.teillet.territoire.service.impl.HousingImportService;
+import com.teillet.territoire.utils.BdnbArchives;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.Container.ExecResult;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Chargement, activation, retour arrière et purge des données de logements sur l'image PostGIS de production, avec les
+ * migrations Flyway et le rôle de l'application (territoire_app, sans droit sur le schéma). Ignoré sans Docker ; la CI
+ * en a un.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+class HousingImportIntegrationTest {
+	private static final String APP_PASSWORD = "mot-de-passe-app";
+	private static final int HOUSING = 518;
+
+	@Container
+	static final PostgreSQLContainer POSTGIS = new PostgreSQLContainer(
+			DockerImageName.parse("postgis/postgis:17-3.6").asCompatibleSubstituteFor("postgres"))
+			.withCopyFileToContainer(MountableFile.forHostPath(Path.of("..", "config", "postgres", "roles.sql")), "/tmp/roles.sql");
+
+	private static DriverManagerDataSource dataSource;
+
+	@TempDir
+	private Path directory;
+	private JdbcTemplate jdbc;
+	private HousingImportService service;
+
+	@BeforeAll
+	static void migrate() throws Exception {
+		ExecResult roles = POSTGIS.execInContainer("psql", "-U", POSTGIS.getUsername(), "-d", POSTGIS.getDatabaseName(),
+				"-v", "ON_ERROR_STOP=1", "-v", "mot_de_passe_app=" + APP_PASSWORD, "-v", "mot_de_passe_exporter=x", "-f", "/tmp/roles.sql");
+		assertEquals(0, roles.getExitCode(), roles.getStderr());
+		Flyway.configure().dataSource(POSTGIS.getJdbcUrl(), POSTGIS.getUsername(), POSTGIS.getPassword())
+				.locations("classpath:db/migration").baselineOnMigrate(true).baselineVersion("1").load().migrate();
+		dataSource = new DriverManagerDataSource(POSTGIS.getJdbcUrl(), "territoire_app", APP_PASSWORD);
+	}
+
+	@BeforeEach
+	void setUp() {
+		jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("DELETE FROM housing_snapshot");
+		jdbc.update("DELETE FROM housing_import");
+		service = new HousingImportService(new HousingImportRepository(jdbc), new BdnbArchiveReader(),
+				new TransactionTemplate(new JdbcTransactionManager(dataSource)));
+	}
+
+	@Test
+	void simulationWritesNothing() throws IOException {
+		assertEquals(HOUSING, service.simulate(request(BdnbArchives.juvisy(), "a.zip")).housingCount());
+
+		assertEquals(0, count("housing_import"));
+		assertEquals(0, count("housing_group"));
+	}
+
+	@Test
+	void loadedDataKeepsItsProvenanceAndItsProjection() throws IOException {
+		LoadResult result = service.load(request(BdnbArchives.juvisy(), "a.zip"));
+
+		assertEquals(10, count("housing_group"));
+		assertEquals(result.report().links(), count("housing_group_address"));
+		assertEquals(result.report().addresses(), count("housing_address"));
+		assertEquals(HOUSING, jdbc.queryForObject("SELECT sum(housing_count) FROM housing_group", Integer.class));
+		assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM housing_group WHERE NOT has_land_record AND housing_count IS NULL", Integer.class));
+		assertEquals("BDNB|2026-02.b|91326|a.zip|64|10|518", jdbc.queryForObject("""
+				SELECT concat_ws('|', source, vintage, perimeter, file_name, length(sha256), group_count, housing_count)
+				FROM housing_import""", String.class));
+		// Juvisy en longitude et latitude, surfaces en mètres
+		assertTrue(jdbc.queryForObject("""
+				SELECT bool_and(ST_Within(ST_Transform(geom, 4326), ST_MakeEnvelope(2.34, 48.67, 2.41, 48.71, 4326))
+					AND ST_Area(geom) BETWEEN 1 AND 20000) FROM housing_group""", Boolean.class));
+		// Chargé ne veut pas dire actif
+		assertFalse(service.list().getFirst().active());
+	}
+
+	@Test
+	void sameFileIsLoadedOnce() throws IOException {
+		HousingImportRequest request = request(BdnbArchives.juvisy(), "a.zip");
+		UUID first = service.load(request).importId();
+
+		LoadResult second = service.load(request);
+
+		assertTrue(second.alreadyLoaded());
+		assertEquals(first, second.importId());
+		assertEquals(10, count("housing_group"));
+	}
+
+	@Test
+	void failedLoadLeavesNothingAndCanBeRetried() throws IOException {
+		UUID active = service.load(request(BdnbArchives.juvisy(), "a.zip")).importId();
+		service.activate(active);
+		// Le dernier fichier lu est refusé, après l'écriture des groupes
+		BdnbArchives broken = version("2").edit("adresse", csv -> csv.replaceFirst("libelle_adresse", "libelle"));
+
+		assertThrows(IllegalArgumentException.class, () -> service.load(request(broken, "b.zip")));
+
+		assertEquals(1, count("housing_import"));
+		assertEquals(10, count("housing_group"));
+		assertEquals(List.of(active), activeImports());
+		assertFalse(service.load(request(version("2"), "b.zip")).alreadyLoaded());
+	}
+
+	@Test
+	void rejectedLinesAreKeptWithTheirReason() throws IOException {
+		service.load(request(BdnbArchives.juvisy().edit("adresse", csv -> csv + "x;y\n"), "a.zip"));
+
+		assertEquals("adresse.csv|Nombre de colonnes inattendu : 2", jdbc.queryForObject(
+				"SELECT file_name || '|' || reason FROM housing_import_reject", String.class));
+	}
+
+	@Test
+	void rollbackSkipsAVersionAlreadyDiscarded() throws IOException {
+		UUID a = service.load(request(version("1"), "a.zip")).importId();
+		UUID b = service.load(request(version("2"), "b.zip")).importId();
+		UUID c = service.load(request(version("3"), "c.zip")).importId();
+		service.activate(a);
+		assertThrows(IllegalStateException.class, () -> service.activate(a));
+		assertThrows(IllegalStateException.class, () -> service.rollback());
+		service.activate(b);
+		assertEquals(List.of(b), activeImports());
+
+		service.rollback();
+		assertEquals(List.of(a), activeImports());
+		service.activate(c);
+		service.rollback();
+
+		assertEquals(List.of(a), activeImports(), "b avait été écarté : on revient à a");
+		assertThrows(IllegalArgumentException.class, () -> service.activate(UUID.randomUUID()));
+	}
+
+	/** Une autre source (lot 5) garde son import quand celui de la BDNB change. */
+	@Test
+	void activationKeepsTheOtherSources() throws IOException {
+		UUID a = service.load(request(version("1"), "a.zip")).importId();
+		service.activate(a);
+		UUID other = UUID.randomUUID();
+		jdbc.update("""
+				INSERT INTO housing_import SELECT ?, 'ARCEP', vintage, perimeter, file_name, sha256, reader_version, licence,
+					source_url, loaded_at, 0, 0, 0, 0 FROM housing_import WHERE id = ?""", other, a);
+		service.activate(other);
+		UUID b = service.load(request(version("2"), "b.zip")).importId();
+
+		service.activate(b);
+
+		assertEquals(Set.of(b, other), Set.copyOf(activeImports()));
+	}
+
+	@Test
+	void purgeKeepsTheActiveAndPreviousVersions() throws IOException {
+		assertEquals(0, service.purge());
+		UUID a = service.load(request(version("1"), "a.zip")).importId();
+		UUID b = service.load(request(version("2"), "b.zip")).importId();
+		UUID c = service.load(request(version("3"), "c.zip")).importId();
+		service.activate(a);
+		service.activate(b);
+		service.activate(c);
+		UUID waiting = service.load(request(version("4"), "d.zip")).importId();
+
+		assertEquals(1, service.purge());
+
+		assertEquals(Set.of(b, c, waiting), Set.copyOf(service.list().stream().map(HousingImportSummary::id).toList()));
+		assertEquals(30, count("housing_group"));
+		service.rollback();
+		assertEquals(List.of(b), activeImports());
+	}
+
+	@Test
+	void concurrentWritesAreRefused() throws IOException {
+		UUID a = service.load(request(BdnbArchives.juvisy(), "a.zip")).importId();
+		HousingImportRepository other = new HousingImportRepository(jdbc);
+		new TransactionTemplate(new JdbcTransactionManager(dataSource)).executeWithoutResult(status -> {
+			assertTrue(other.tryLock());
+			// Autre connexion, comme un second processus
+			DriverManagerDataSource second = new DriverManagerDataSource(POSTGIS.getJdbcUrl(), "territoire_app", APP_PASSWORD);
+			HousingImportService concurrent = new HousingImportService(new HousingImportRepository(new JdbcTemplate(second)),
+					new BdnbArchiveReader(), new TransactionTemplate(new JdbcTransactionManager(second)));
+			assertThrows(IllegalStateException.class, () -> concurrent.activate(a));
+		});
+		service.activate(a);
+		assertEquals(List.of(a), activeImports());
+	}
+
+	/** Même contenu, empreinte différente. */
+	private static BdnbArchives version(String number) throws IOException {
+		return BdnbArchives.juvisy().edit("batiment_groupe_synthese_propriete_usage",
+				csv -> csv + "bdnb-bg-AILLEURS-" + number + ";\"91\";Tertiaire\n");
+	}
+
+	private HousingImportRequest request(BdnbArchives archive, String name) throws IOException {
+		return new HousingImportRequest(archive.write(directory.resolve(name)), "2026-02.b", Set.of("91326"), "https://www.bdnb.io/download/");
+	}
+
+	private List<UUID> activeImports() {
+		return service.list().stream().filter(HousingImportSummary::active).map(HousingImportSummary::id).toList();
+	}
+
+	private int count(String table) {
+		return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+	}
+}
