@@ -7,6 +7,7 @@ import {
   HousingOverview,
   HousingPreview,
   HousingSettings,
+  HousingSourceStatus,
 } from "@/models/housing";
 import { apiErrorMessage } from "@/utils/api-error";
 import { apiRequest } from "@/utils/api-request";
@@ -110,6 +111,14 @@ export const moveHousingCorrection = (correctionId: string, groupId: string) =>
     `${API_URL}/corrections/${correctionId}/rattachement`,
     { method: "POST", body: JSON.stringify({ groupId }) },
     "Impossible de rattacher la correction"
+  );
+
+/** Les quatre sources de données, chargées ou non. */
+export const fetchHousingSources = () =>
+  apiRequest<HousingSourceStatus[]>(
+    `${API_URL}/sources`,
+    {},
+    "Impossible de charger l'état des sources de logements"
   );
 
 export const fetchHousingSettings = () =>

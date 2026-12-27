@@ -4,20 +4,25 @@ import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingCorrectionDto;
 import com.teillet.territoire.dto.HousingCorrectionRequestDto;
 import com.teillet.territoire.dto.HousingCorrectionRequestDto.PartDto;
+import com.teillet.territoire.dto.HousingBreakdownDto;
 import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingHypothesisDto;
 import com.teillet.territoire.dto.HousingPreviewDto;
 import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
+import com.teillet.territoire.dto.HousingSourceStatusDto;
 import com.teillet.territoire.dto.HousingSuspendedDto;
 import com.teillet.territoire.dto.TerritoryHousingDto;
+import com.teillet.territoire.enums.HousingCondition;
 import com.teillet.territoire.enums.HousingCorrectionEnd;
 import com.teillet.territoire.enums.HousingCorrectionKind;
+import com.teillet.territoire.enums.HousingInsight;
 import com.teillet.territoire.enums.HousingOrigin;
 import com.teillet.territoire.enums.HousingPlacement;
 import com.teillet.territoire.enums.HousingPreviewState;
 import com.teillet.territoire.enums.HousingReview;
+import com.teillet.territoire.enums.HousingSourceState;
 import com.teillet.territoire.enums.HousingStatus;
 import com.teillet.territoire.exception.NotFoundException;
 import com.teillet.territoire.record.HousingCorrection;
@@ -228,18 +233,19 @@ class HousingCorrectionIntegrationTest {
 		HousingGroupDetailDto detail = service.getGroup("partage");
 		HousingHypothesisDto proposal = detail.hypotheses().getFirst();
 		assertEquals(HousingOrigin.IGN, proposal.origin());
-		assertEquals(List.of(), proposal.conflicts());
+		assertTrue(proposal.proposal(), proposal.conditions()::toString);
 		assertEquals(List.of(new HousingPart(west, "Ouest", 25), new HousingPart(east, "Est", 15)), proposal.parts());
-		assertEquals(List.of("BDNB", "IGN"), detail.sources().stream().map(HousingGroupDetailDto.SourceValueDto::name).toList());
-		assertEquals(40, detail.sources().getLast().reading().total());
-		assertTrue(single(service.getControl().shared(), "partage").proposed());
+		assertEquals(List.of("BDNB", "IGN"), detail.sources().stream().filter(source -> source.vintage() != null).map(HousingGroupDetailDto.SourceValueDto::name).toList());
+		assertEquals(4, detail.sources().size(), "les sources non chargées aussi");
+		assertEquals(40, detail.sources().get(1).reading().total());
+		assertEquals(List.of("Ouest", "Est"), detail.breakdown().constructions().stream().map(HousingBreakdownDto.ConstructionDto::place).toList());
+		assertTrue(single(service.getControl().shared(), "partage").insights().contains(HousingInsight.PROPOSAL));
 		assertEquals(15, total(west).housingCount(), "rien n'est compté avant validation");
 
 		save("partage", null, new HousingCorrectionRequestDto(null, HousingCorrectionKind.DISTRIBUTION, null, 0,
 				List.of(part(west, 25), part(east, 15)), "ok", HousingOrigin.IGN));
 		HousingGroupDto corrected = single(service.getControl().corrected(), "partage");
 		assertEquals(HousingOrigin.IGN, corrected.correction().origin());
-		assertFalse(corrected.proposed());
 		assertTrue(corrected.correction().reviews().isEmpty());
 
 		// Nouvelle version de la source : la décision reste appliquée, à revoir
@@ -269,7 +275,7 @@ class HousingCorrectionIntegrationTest {
 
 		HousingHypothesisDto proposal = service.getGroup("partage").hypotheses().getFirst();
 		assertEquals(HousingOrigin.ARCEP, proposal.origin());
-		assertEquals(List.of(), proposal.conflicts());
+		assertTrue(proposal.proposal(), proposal.conditions()::toString);
 		assertEquals(List.of(new HousingPart(west, "Ouest", 24), new HousingPart(east, "Est", 16)), proposal.parts());
 
 		// Libellé porté par deux adresses de la commune : on ne choisit pas
@@ -279,7 +285,25 @@ class HousingCorrectionIntegrationTest {
 
 		// Adresse qui dessert aussi un autre bâtiment habité
 		address("loin", "b1");
-		assertTrue(service.getGroup("partage").hypotheses().getFirst().conflicts().stream().anyMatch(text -> text.contains("dessert aussi un autre bâtiment")));
+		assertTrue(service.getGroup("partage").hypotheses().getFirst().conditions().stream()
+				.anyMatch(item -> item.condition() == HousingCondition.OWN && !item.problems().isEmpty()));
+	}
+
+	@Test
+	void sourcesShowWhatIsLoaded() {
+		assertEquals(List.of(HousingSourceState.LOADED, HousingSourceState.MISSING, HousingSourceState.MISSING, HousingSourceState.MISSING),
+				service.getSources().stream().map(HousingSourceStatusDto::state).toList());
+		activate();
+		jdbc.update("UPDATE housing_import SET reader_version = 1");
+		source("IGN");
+		jdbc.update("""
+				INSERT INTO housing_import VALUES (?, 'IGN', 'suivant', '91326', 'b.json', repeat('1', 64), 1, 'Licence', 'https://exemple.test',
+					now() + interval '1 hour', 0, 0, 0, 0)""", UUID.randomUUID());
+		List<HousingSourceStatusDto> sources = service.getSources();
+		assertEquals(HousingSourceState.OUTDATED, sources.getFirst().state(), "chargée avant le détail des constructions");
+		assertNull(sources.getFirst().pending());
+		assertEquals(HousingSourceState.ACTIVE, sources.get(1).state());
+		assertEquals("suivant", sources.get(1).pending());
 	}
 
 	@Test
@@ -291,7 +315,9 @@ class HousingCorrectionIntegrationTest {
 		jdbc.update("INSERT INTO housing_observation VALUES (?, 'a', '2024', '91326', NULL, NULL, '1 RUE HAUTE', 99, NULL)", enedis);
 		jdbc.update("INSERT INTO housing_observation VALUES (?, 'a', '2025', '91326', NULL, NULL, '1 RUE HAUTE', 12, NULL)", enedis);
 		assertEquals(12, service.getGroup("partage").sources().getLast().housingCount());
-		assertFalse(single(service.getControl().shared(), "partage").proposed(), "Enedis seul ne propose rien");
+		assertEquals(List.of(12, 99), service.getGroup("partage").breakdown().addresses().getFirst().history().stream()
+				.map(HousingBreakdownDto.YearDto::housingCount).toList());
+		assertFalse(single(service.getControl().shared(), "partage").insights().contains(HousingInsight.PROPOSAL), "Enedis seul ne propose rien");
 	}
 
 	@Test

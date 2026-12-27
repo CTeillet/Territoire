@@ -1,6 +1,7 @@
 package com.teillet.territoire.service.impl;
 
 import com.teillet.territoire.dto.BlockDto;
+import com.teillet.territoire.dto.HousingBreakdownDto;
 import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingCorrectionDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
@@ -15,12 +16,15 @@ import com.teillet.territoire.dto.HousingPreviewDto;
 import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.dto.HousingReadingDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
+import com.teillet.territoire.dto.HousingSourceStatusDto;
 import com.teillet.territoire.dto.HousingSourceDto;
 import com.teillet.territoire.dto.HousingSuspendedDto;
 import com.teillet.territoire.dto.TerritoryHousingDto;
+import com.teillet.territoire.enums.HousingInsight;
 import com.teillet.territoire.enums.HousingOrigin;
 import com.teillet.territoire.enums.HousingPlacement;
 import com.teillet.territoire.enums.HousingReview;
+import com.teillet.territoire.enums.HousingSourceState;
 import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.exception.NotFoundException;
 import com.teillet.territoire.record.HousingBuildings;
@@ -35,6 +39,7 @@ import com.teillet.territoire.record.HousingTerritory;
 import com.teillet.territoire.repository.HousingCorrectionRepository;
 import com.teillet.territoire.repository.HousingEstimateRepository;
 import com.teillet.territoire.repository.HousingEstimateRepository.FarTotals;
+import com.teillet.territoire.repository.HousingEstimateRepository.LoadedImport;
 import com.teillet.territoire.repository.HousingEvidenceRepository;
 import com.teillet.territoire.service.IHousingEstimateService;
 import com.teillet.territoire.service.ISettingService;
@@ -46,6 +51,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -164,16 +170,41 @@ public class HousingEstimateService implements IHousingEstimateService {
 		HousingEvidence evidence = evidence(estimates.sources(), List.of(groupId)).get(groupId);
 		return new HousingGroupDetailDto(toGroups(estimates, List.of(group)).getFirst(), repository.findGeometry(source.importId(), groupId),
 				neighbours, sourceValues(estimates, group, distributor.readings(evidence)), distributor.hypotheses(group, evidence),
+				distributor.breakdown(evidence, history(estimates, groupId)),
 				correctionRepository.findHistory(groupId).stream().map(HousingCorrectionDto::of).toList());
 	}
 
 	private static List<SourceValueDto> sourceValues(HousingEstimates estimates, HousingGroupPlacement group,
 													 Map<HousingSourceType, HousingReadingDto> readings) {
-		return estimates.sources().stream().map(source -> HousingSourceType.valueOf(source.source())).sorted().map(type -> {
-			HousingSource source = estimates.sources().stream().filter(item -> item.source().equals(type.name())).findFirst().orElseThrow();
+		return Arrays.stream(HousingSourceType.values()).map(type -> {
 			HousingReadingDto reading = readings.get(type);
-			return new SourceValueDto(type.getLabel(), source.vintage(), source.loadedAt(),
-					type == HousingSourceType.BDNB ? group.sourceTotal() : reading.total(), reading);
+			Integer total = type == HousingSourceType.BDNB ? group.sourceTotal() : reading == null ? null : reading.total();
+			return estimates.sources().stream().filter(source -> source.source().equals(type.name())).findFirst()
+					.map(source -> new SourceValueDto(type, type.getLabel(), source.vintage(), source.loadedAt(), total, reading))
+					.orElseGet(() -> new SourceValueDto(type, type.getLabel(), null, null, null, null));
+		}).toList();
+	}
+
+	private Map<String, List<HousingBreakdownDto.YearDto>> history(HousingEstimates estimates, String groupId) {
+		return estimates.sources().stream().filter(source -> source.source().equals(HousingSourceType.ENEDIS.name())).findFirst()
+				.map(source -> evidenceRepository.findHistory(estimates.source().importId(), source.importId(), groupId)).orElse(Map.of());
+	}
+
+	@Override
+	public List<HousingSourceStatusDto> getSources() {
+		List<LoadedImport> imports = repository.findImports();
+		return Arrays.stream(HousingSourceType.values()).map(type -> {
+			List<LoadedImport> loaded = imports.stream().filter(item -> item.source().equals(type.name())).toList();
+			if (loaded.isEmpty()) {
+				return new HousingSourceStatusDto(type, type.getLabel(), HousingSourceState.MISSING, null, null, null, null, null, null);
+			}
+			Optional<LoadedImport> active = loaded.stream().filter(LoadedImport::active).findFirst();
+			// Du plus récent au plus ancien
+			LoadedImport shown = active.orElse(loaded.getFirst());
+			HousingSourceState state = active.isEmpty() ? HousingSourceState.LOADED
+					: shown.readerVersion() < type.getReaderVersion() ? HousingSourceState.OUTDATED : HousingSourceState.ACTIVE;
+			return new HousingSourceStatusDto(type, type.getLabel(), state, shown.vintage(), shown.loadedAt(), shown.perimeter(),
+					shown.records(), shown.rejects(), shown.equals(loaded.getFirst()) ? null : loaded.getFirst().vintage());
 		}).toList();
 	}
 
@@ -258,25 +289,24 @@ public class HousingEstimateService implements IHousingEstimateService {
 				.filter(contact -> territories.containsKey(contact.territoryId())).toList();
 		Map<String, HousingGroupPlacement> groups = HousingEstimator.place(contacts, territories, key.coveragePercent());
 		HousingDistributor distributor = new HousingDistributor(territories, key.sources(), key.coveragePercent());
-		Map<String, List<HousingHypothesisDto>> hypotheses = hypotheses(groups, key, distributor);
+		Map<String, HousingEvidence> evidence = evidence(groups, key);
+		Map<String, List<HousingHypothesisDto>> hypotheses = evidence.entrySet().stream()
+				.collect(Collectors.toMap(Map.Entry::getKey, entry -> distributor.hypotheses(groups.get(entry.getKey()), entry.getValue())));
 		List<HousingCorrection> suspended = correct(groups, key, territories, hypotheses);
-		Set<String> proposed = hypotheses.entrySet().stream()
-				.filter(entry -> entry.getValue().stream().anyMatch(hypothesis -> hypothesis.conflicts().isEmpty()))
-				.map(Map.Entry::getKey).filter(id -> groups.get(id).correction() == null).collect(Collectors.toSet());
+		Map<String, Set<HousingInsight>> insights = hypotheses.entrySet().stream()
+				.collect(Collectors.toMap(Map.Entry::getKey, entry -> distributor.insights(evidence.get(entry.getKey()), entry.getValue())));
 		List<TerritoryHousingDto> totals = HousingEstimator.totals(key.territories(), groups.values());
 		log.info("Logements estimés pour {} territoires en {} ms", totals.size(), (System.nanoTime() - start) / 1_000_000);
 		return new HousingEstimates(key.source(), Instant.now(), key.coveragePercent(), key.nearbyMeters(), territories, totals, contacts, groups,
-				suspended, key.sources(), proposed);
+				suspended, key.sources(), insights);
 	}
 
-	/** Pour les bâtiments à répartir, et pour ceux dont la répartition acceptée venait d'une source. */
-	private Map<String, List<HousingHypothesisDto>> hypotheses(Map<String, HousingGroupPlacement> groups, CacheKey key, HousingDistributor distributor) {
-		Set<String> ids = key.corrections().stream().filter(correction -> SOURCED.contains(correction.origin()))
-				.map(HousingCorrection::groupId).filter(groups::containsKey).collect(Collectors.toSet());
+	/** Pour les bâtiments à répartir ou corrigés. */
+	private Map<String, HousingEvidence> evidence(Map<String, HousingGroupPlacement> groups, CacheKey key) {
+		Set<String> ids = key.corrections().stream().map(HousingCorrection::groupId).filter(groups::containsKey).collect(Collectors.toSet());
 		groups.values().stream().filter(group -> TO_DISTRIBUTE.contains(group.placement()) && group.buildings().hasHousing())
 				.forEach(group -> ids.add(group.buildings().id()));
-		return evidence(key.sources(), ids).entrySet().stream()
-				.collect(Collectors.toMap(Map.Entry::getKey, entry -> distributor.hypotheses(groups.get(entry.getKey()), entry.getValue())));
+		return evidence(key.sources(), ids);
 	}
 
 	/** La source dont vient cette répartition en donne une autre aujourd'hui ; si elle n'est plus chargée, on n'en sait rien. */
@@ -377,7 +407,7 @@ public class HousingEstimateService implements IHousingEstimateService {
 			return new HousingGroupDto(buildings.id(), addresses.getOrDefault(buildings.id(), List.of()), buildings.housingCount(),
 					buildings.landRecord(), buildings.usage(), buildings.fictiveGeometry(), Math.round(buildings.area()), group.placement(),
 					group.contacts().stream().map(contact -> toTerritory(contact, estimates.territories().get(contact.territoryId()))).toList(),
-					HousingCorrectionDto.of(group.correction()), estimates.proposed().contains(buildings.id()));
+					HousingCorrectionDto.of(group.correction()), estimates.insights().getOrDefault(buildings.id(), Set.of()));
 		}).toList();
 	}
 

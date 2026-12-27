@@ -29,11 +29,26 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchHousingControl } from "@/lib/housing-api";
 import { filterBySearch } from "@/lib/search";
-import { HousingControl, HousingGroup } from "@/models/housing";
+import {
+  readHousingReview,
+  resumeHousingReview,
+  saveHousingReview,
+} from "@/lib/housing-review";
+import {
+  HOUSING_FILTER,
+  HousingControl,
+  HousingFilter,
+  HousingGroup,
+  housingLabel,
+  matchesHousingFilter,
+} from "@/models/housing";
 import { canManageSettings } from "@/models/role";
 
 type Category =
   "shared" | "overflow" | "nearby" | "business" | "corrected" | "review";
+
+/** Onglets où les sources aident à décider ; ailleurs, il n'y a rien à répartir. */
+const FILTERED: Category[] = ["shared", "overflow", "corrected", "review"];
 
 /** Logements non attribués : le reste seulement pour un bâtiment réparti en partie. */
 const housingOf = (groups: HousingGroup[]) =>
@@ -53,8 +68,15 @@ export default function HousingControlPage() {
   const allowed = isAuthenticated && canManageSettings(user?.role);
   const [control, setControl] = useState<HousingControl | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [category, setCategory] = useState<Category>("shared");
-  const [search, setSearch] = useState("");
+  // Au retour d'une fiche, la liste reprend où elle en était
+  const [review, setReview] = useState(readHousingReview);
+  const [category, setCategory] = useState<Category>(
+    (review?.category as Category) ?? "shared"
+  );
+  const [filter, setFilter] = useState<HousingFilter>(
+    (review?.filter as HousingFilter) ?? "ALL"
+  );
+  const [search, setSearch] = useState(review?.search ?? "");
   const [showFar, setShowFar] = useState(false);
 
   useEffect(() => {
@@ -79,7 +101,8 @@ export default function HousingControlPage() {
     };
   }, [allowed, version]);
 
-  const shown = useMemo(
+  const filtered = FILTERED.includes(category);
+  const found = useMemo(
     () =>
       control
         ? filterBySearch(control[category], search, (group) => [
@@ -90,6 +113,34 @@ export default function HousingControlPage() {
         : [],
     [control, category, search]
   );
+  const shown = useMemo(
+    () =>
+      filtered
+        ? found.filter((group) => matchesHousingFilter(group, filter))
+        : found,
+    [found, filtered, filter]
+  );
+  const resumeId = resumeHousingReview(
+    review,
+    shown.map(({ id }) => id)
+  );
+
+  useEffect(() => {
+    if (!control) return;
+    saveHousingReview({
+      category,
+      filter,
+      search,
+      ids: shown.map(({ id }) => id),
+      last: resumeId,
+    });
+  }, [control, category, filter, search, shown, resumeId]);
+
+  /** Un autre onglet, filtre ou recherche : la liste repart du début. */
+  const change = (apply: () => void) => {
+    setReview(null);
+    apply();
+  };
 
   if (!allowed) return null;
 
@@ -202,12 +253,14 @@ export default function HousingControlPage() {
 
       <Tabs
         value={category}
-        onValueChange={(value) => setCategory(value as Category)}
+        onValueChange={(value) => change(() => setCategory(value as Category))}
       >
         {/* Téléphone : les onglets ne tiennent pas sur la largeur, une liste déroulante les remplace */}
         <Select
           value={category}
-          onValueChange={(value) => setCategory(value as Category)}
+          onValueChange={(value) =>
+            change(() => setCategory(value as Category))
+          }
         >
           <SelectTrigger aria-label="Catégorie" className="w-full md:hidden">
             <SelectValue />
@@ -229,19 +282,55 @@ export default function HousingControlPage() {
         </TabsList>
         <SearchInput
           value={search}
-          onChange={setSearch}
+          onChange={(value) => change(() => setSearch(value))}
           placeholder="Rechercher une adresse, un territoire..."
           label="Rechercher un bâtiment"
         />
+        {filtered && (
+          <Select
+            value={filter}
+            onValueChange={(value) =>
+              change(() => setFilter(value as HousingFilter))
+            }
+          >
+            <SelectTrigger aria-label="Filtrer" className="w-full md:w-80">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(HOUSING_FILTER) as HousingFilter[]).map((value) => (
+                <SelectItem key={value} value={value}>
+                  {HOUSING_FILTER[value]} (
+                  {
+                    found.filter((group) => matchesHousingFilter(group, value))
+                      .length
+                  }
+                  )
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         {categories.map(({ value, help }) => (
           <TabsContent key={value} value={value}>
             <Card>
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">{help}</p>
+                {filtered && filter !== "ALL" && shown.length > 0 && (
+                  <p className="text-sm font-medium">
+                    {shown.length.toLocaleString("fr-FR")}{" "}
+                    {shown.length > 1 ? "bâtiments" : "bâtiment"},{" "}
+                    {housingLabel(housingOf(shown))}
+                  </p>
+                )}
                 <HousingGroupList
-                  key={search}
+                  key={`${search}-${filter}`}
                   groups={shown}
-                  emptyMessage="Aucun bâtiment."
+                  resumeId={resumeId}
+                  emptyMessage={
+                    filtered && filter !== "ALL"
+                      ? "Aucun bâtiment avec ce filtre."
+                      : "Aucun bâtiment."
+                  }
                 />
                 {value === "review" && control.suspended.length > 0 && (
                   <HousingSuspendedList

@@ -71,6 +71,7 @@ export const housingGroup = (
     },
   ],
   correction: null,
+  insights: [],
   ...extra,
 });
 

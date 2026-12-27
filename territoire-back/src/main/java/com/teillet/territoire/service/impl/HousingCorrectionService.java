@@ -103,7 +103,7 @@ public class HousingCorrectionService implements IHousingCorrectionService {
 			return HousingOrigin.MANUAL;
 		}
 		return estimateService.getHypotheses(group).stream()
-				.filter(hypothesis -> hypothesis.origin() == request.origin() && hypothesis.conflicts().isEmpty())
+				.filter(hypothesis -> hypothesis.origin() == request.origin() && hypothesis.proposal())
 				.filter(hypothesis -> new HashSet<>(hypothesis.parts()).equals(new HashSet<>(parts)) && hypothesis.outside() == request.outside())
 				.map(HousingHypothesisDto::origin).findFirst().orElse(HousingOrigin.MANUAL);
 	}

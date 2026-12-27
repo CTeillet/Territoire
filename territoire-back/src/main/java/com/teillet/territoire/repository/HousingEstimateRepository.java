@@ -12,6 +12,7 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +38,23 @@ public class HousingEstimateRepository {
 			""";
 
 	private final JdbcTemplate jdbc;
+
+	/** Import chargé, actif ou non. */
+	public record LoadedImport(String source, String vintage, String perimeter, Instant loadedAt, int records, int rejects, int readerVersion,
+							   boolean active) {
+	}
+
+	/** Tous les imports, du plus récent au plus ancien. */
+	public List<LoadedImport> findImports() {
+		return jdbc.query("""
+				SELECT i.*, EXISTS (SELECT 1 FROM public.housing_snapshot_import si JOIN public.housing_snapshot s ON s.id = si.snapshot_id
+					WHERE s.active AND si.import_id = i.id) AS active
+				FROM public.housing_import i
+				ORDER BY i.loaded_at DESC
+				""", (row, index) -> new LoadedImport(row.getString("source"), row.getString("vintage"), row.getString("perimeter"),
+				row.getTimestamp("loaded_at").toInstant(), row.getInt("group_count"), row.getInt("reject_count"),
+				row.getInt("reader_version"), row.getBoolean("active")));
+	}
 
 	/** Imports de la version active, un par source. */
 	public List<HousingSource> findActiveSources() {

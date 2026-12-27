@@ -1,5 +1,6 @@
 package com.teillet.territoire.repository;
 
+import com.teillet.territoire.dto.HousingBreakdownDto.YearDto;
 import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingEvidence;
 import com.teillet.territoire.record.HousingEvidence.Address;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 /**
  * Constructions, adresses et nombres des autres sources (migration V14) pour quelques bâtiments. PostGIS les situe dans
@@ -106,8 +108,8 @@ public class HousingEvidenceRepository {
 		Map<String, Map<HousingSourceType, Integer>> counts = new HashMap<>();
 		for (HousingSourceType source : List.of(HousingSourceType.ARCEP, HousingSourceType.ENEDIS)) {
 			if (sources.containsKey(source)) {
-				findCounts(importId, sources.get(source), ids).forEach((key, count) ->
-						counts.computeIfAbsent(key, address -> new EnumMap<>(HousingSourceType.class)).put(source, count));
+				findCounts(importId, sources.get(source), ids, true, (key, year) ->
+						counts.computeIfAbsent(key, address -> new EnumMap<>(HousingSourceType.class)).put(source, year.housingCount()));
 			}
 		}
 		Map<String, Set<String>> constructions = new HashMap<>();
@@ -141,35 +143,45 @@ public class HousingEvidenceRepository {
 		}, importId, ids, importId);
 	}
 
+	/** Toutes les années d'Enedis pour un bâtiment, par adresse, de la dernière à la première. */
+	public Map<String, List<YearDto>> findHistory(UUID importId, UUID enedisImportId, String groupId) {
+		Map<String, List<YearDto>> history = new HashMap<>();
+		findCounts(importId, enedisImportId, new SqlArrayValue("text", groupId), false, (key, year) ->
+				history.computeIfAbsent(key, address -> new ArrayList<>()).add(year));
+		return history;
+	}
+
 	/**
-	 * Dernière année de la source, par adresse : par la clé, ou à défaut par le libellé s'il est unique dans la commune. Une
-	 * clé inconnue de la BDNB est cherchée par son libellé ; une clé connue n'est jamais contredite.
+	 * Nombres d'une source par adresse et par année : par la clé, ou à défaut par le libellé s'il est unique dans la commune.
+	 * Une clé inconnue de la BDNB est cherchée par son libellé ; une clé connue n'est jamais contredite.
+	 *
+	 * @param latest seulement la dernière année de la source
 	 */
-	private Map<String, Integer> findCounts(UUID importId, UUID sourceId, SqlArrayValue ids) {
-		Map<String, Integer> counts = new HashMap<>();
+	private void findCounts(UUID importId, UUID sourceId, SqlArrayValue ids, boolean latest, BiConsumer<String, YearDto> consumer) {
 		jdbc.query("""
 				WITH address AS MATERIALIZED (
 					SELECT DISTINCT ban_key FROM public.housing_group_address WHERE import_id = ? AND group_id = ANY (?)
 				), latest AS MATERIALIZED (
-					SELECT max(period) AS period FROM public.housing_observation WHERE import_id = ?
+					SELECT max(period) AS period FROM public.housing_observation WHERE import_id = ? AND ?
 				), observed AS (
-					SELECT a.ban_key, o.housing_count
+					SELECT a.ban_key, o.period, o.housing_count
 					FROM address a JOIN public.housing_observation o ON o.import_id = ? AND o.ban_key = a.ban_key
-					WHERE o.period = (SELECT period FROM latest)
+					WHERE o.period = coalesce((SELECT period FROM latest), o.period)
 					UNION ALL
-					SELECT a.ban_key, o.housing_count
+					SELECT a.ban_key, o.period, o.housing_count
 					FROM address a
 					JOIN public.housing_address_match m ON m.import_id = ? AND m.ban_key = a.ban_key
 					JOIN public.housing_observation o ON o.import_id = ? AND o.insee_code = m.insee_code AND o.match_label = m.match_label
-					WHERE o.period = (SELECT period FROM latest)
+					WHERE o.period = coalesce((SELECT period FROM latest), o.period)
 					AND NOT EXISTS (SELECT 1 FROM public.housing_address_match other WHERE other.import_id = m.import_id
 						AND other.insee_code = m.insee_code AND other.match_label = m.match_label AND other.ban_key <> m.ban_key)
 					AND NOT EXISTS (SELECT 1 FROM public.housing_address known WHERE known.import_id = m.import_id AND known.ban_key = o.ban_key)
 				)
-				SELECT ban_key, sum(housing_count) AS housing FROM observed GROUP BY ban_key HAVING bool_and(housing_count IS NOT NULL)
+				SELECT ban_key, period, sum(housing_count) AS housing FROM observed
+				GROUP BY ban_key, period HAVING bool_and(housing_count IS NOT NULL)
+				ORDER BY ban_key, period DESC
 				""", row -> {
-			counts.put(row.getString("ban_key"), row.getInt("housing"));
-		}, importId, ids, sourceId, sourceId, importId, sourceId);
-		return counts;
+			consumer.accept(row.getString("ban_key"), new YearDto(row.getString("period"), row.getInt("housing")));
+		}, importId, ids, sourceId, latest, sourceId, importId, sourceId);
 	}
 }

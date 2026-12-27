@@ -838,6 +838,7 @@ describe("SettingsTab", () => {
       "Durées",
       "Proclamateurs",
       "Estimation des logements",
+      "Sources des logements",
       "Relances",
       "Message de relance",
       "Récapitulatif des retards par e-mail",
