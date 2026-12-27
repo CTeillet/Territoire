@@ -199,6 +199,30 @@ Validation sur iPhone (Safari, puis TMS installé sur l'écran d'accueil) :
 4. Même chose depuis une demande de territoire, puis depuis la fiche du territoire après avoir modifié l'échéance (la nouvelle date doit figurer sur l'étiquette).
 5. Essayer un prénom long ou accentué (fiche d'une personne de test) pour vérifier la réduction du texte.
 
+### Estimation des logements
+Les données de référence des bâtiments viennent de la [BDNB](https://www.bdnb.io/download/) (CSTB, Licence Ouverte 2.0), fichier CSV du département. Elles se chargent par une commande, dans un processus à part de l'API : rien n'est téléchargé et aucun fichier n'est accepté depuis le navigateur. Pour l'instant, seules les données sont chargées ; aucun écran ne les montre encore.
+
+Une ligne inexploitable est mise de côté avec son motif (`housing_import_reject`). Un fichier tronqué, sans une colonne attendue, avec une clé en double ou sans l'une des communes demandées est refusé en entier, sans rien laisser en base. Un nombre de logements absent reste inconnu : il n'est jamais remplacé par zéro.
+
+Sur le VPS, dans le dossier de `docker-compose.yml`, l'archive étant dans `./logements` et lisible par tous (`chmod a+r`, le conteneur ne tourne pas en root) :
+
+```bash
+logements() { docker compose run --rm --no-deps -v "$PWD/logements:/logements:ro" territoire-back java -Xmx512m -jar /app/app.jar logements "$@"; }
+
+# 1. Lire et contrôler sans rien écrire. Codes INSEE des communes (pas les codes postaux), limitrophes comprises
+logements simuler --fichier=/logements/open_data_millesime_2026-02-b_dep91_csv.zip --millesime=2026-02.b --communes=91326
+
+# 2. Charger (mêmes options), puis activer l'import avec l'identifiant affiché
+logements charger --fichier=/logements/open_data_millesime_2026-02-b_dep91_csv.zip --millesime=2026-02.b --communes=91326
+logements activer --import=<identifiant>
+
+logements lister   # * = import actif
+logements retour   # réactive la version précédente
+logements purger   # supprime ce qui ne sert ni à la version active ni à la précédente
+```
+
+En local, la même commande passe par le jar : `java -jar target/territoire-back-0.0.1-SNAPSHOT.jar logements lister`, avec `SPRING_PROFILES_ACTIVE=local`. Les tables sont celles de la migration V11, en Lambert-93 (métropole seulement) ; elles font partie des sauvegardes, d'où l'intérêt de ne charger que les communes utiles.
+
 ### Sauvegardes de la base
 Le service `db-backup` (`config/backup`) fait chaque nuit à 02:00 UTC un `pg_dump`, le chiffre avec [age](https://age-encryption.org) et l'envoie avec [rclone](https://rclone.org) dans le dossier `territoire-backups` d'un Google Drive. Le VPS n'a que la clé publique : il ne peut pas relire ses propres sauvegardes, et Google ne voit que des fichiers chiffrés. Dans ce dossier :
 - `daily/territoire_<date>.dump.age` : une par jour, gardées 7 jours (`BACKUP_RETENTION_DAYS`) ;
