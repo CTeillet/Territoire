@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { Notice } from "@/components/shared/notice";
 import { Badge } from "@/components/ui/badge";
 import { fetchHousingSources } from "@/lib/housing-api";
-import { HOUSING_SOURCE_STATE, HousingSourceStatus } from "@/models/housing";
+import {
+  HOUSING_SOURCE_STATE,
+  HousingSourceCode,
+  HousingSourceStatus,
+} from "@/models/housing";
 
 const HELP = {
   OUTDATED:
@@ -16,7 +20,15 @@ const plural = (count: number, singular: string, many: string) =>
   `${count.toLocaleString("fr-FR")} ${count > 1 ? many : singular}`;
 
 /** Sources de données sur les logements : ce qui est chargé, de quand, et ce qui manque. */
-export function HousingSources() {
+export function HousingSources({
+  version,
+  action,
+}: {
+  /** À changer pour relire les sources. */
+  version?: number;
+  /** Bouton de chaque source ; sans lui, la liste dit où les mettre à jour. */
+  action?: (source: HousingSourceCode) => ReactNode;
+}) {
   const [sources, setSources] = useState<HousingSourceStatus[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +44,7 @@ export function HousingSources() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
 
   if (error) return <Notice tone="warning">{error}</Notice>;
   if (!sources)
@@ -52,7 +64,10 @@ export function HousingSources() {
                 <span className="font-medium">
                   {source.name} {source.vintage}
                 </span>
-                <Badge variant={state.tone}>{state.label}</Badge>
+                <span className="flex items-center gap-2">
+                  <Badge variant={state.tone}>{state.label}</Badge>
+                  {action?.(source.source)}
+                </span>
               </div>
               {source.loadedAt && (
                 <p className="text-muted-foreground">
@@ -88,10 +103,12 @@ export function HousingSources() {
           );
         })}
       </ul>
-      <p className="text-sm text-muted-foreground">
-        Les sources se chargent et s&apos;activent depuis le serveur (README
-        &gt; Estimation des logements). Seule la BDNB est indispensable.
-      </p>
+      {!action && (
+        <p className="text-sm text-muted-foreground">
+          Les administrateurs les mettent à jour dans Paramètres &gt; Données.
+          Seule la BDNB est indispensable.
+        </p>
+      )}
     </div>
   );
 }

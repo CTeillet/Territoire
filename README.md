@@ -244,7 +244,9 @@ Pendant le dessin d'un pâté (administrateurs et superviseurs), l'effet sur ce 
 
 Une ligne inexploitable est mise de côté avec son motif (`housing_import_reject`). Un fichier tronqué, sans une colonne attendue, avec une clé en double ou sans l'une des communes demandées est refusé en entier, sans rien laisser en base. Un nombre de logements absent reste inconnu : il n'est jamais remplacé par zéro.
 
-L'API `/api/logements/donnees` (administrateurs) fait la même chose que la commande plus bas, à partir d'un fichier envoyé depuis le navigateur :
+Dans Paramètres > Données > Données des logements, un administrateur met à jour une source depuis son navigateur : envoi du fichier (pause et reprise possibles, page à laisser ouverte), choix du millésime et des communes, comparaison avec les données utilisées, puis activation à la main. L'historique permet de revenir à la version précédente et de supprimer les anciens imports. La commande plus bas fait la même chose sur le serveur. Pour l'IGN, le fichier reste à assembler avec elle.
+
+Côté serveur (`/api/logements/donnees`) :
 - Le fichier arrive en morceaux de 8 Mo au plus (`PUT …/envois/{id}/contenu?position=`) : il reprend après une coupure, et la limite de taille de nginx ne vaut que pour un morceau. Un seul envoi à la fois, 1 Go au plus, suivi dans `housing_upload` (migration V17).
 - Il est gardé dans le dossier temporaire du conteneur (`territoire.housing.upload-directory`), puis effacé une fois chargé, abandonné ou resté un jour sans suite. Une nouvelle version de TMS remplace le conteneur : un envoi en cours est alors à refaire.
 - Le chargement tourne dans son propre processus (`logements charger`, 256 Mo : `territoire.housing.load-memory`) et n'active rien. Interrompu par un redémarrage, il ne laisse rien en base.
