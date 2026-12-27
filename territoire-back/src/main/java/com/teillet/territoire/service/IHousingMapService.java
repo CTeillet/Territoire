@@ -18,6 +18,9 @@ public interface IHousingMapService {
 	 */
 	HousingTile getTile(int zoom, int x, int y, String version);
 
+	/** État et emprise d'un bâtiment, où qu'il soit. */
+	HousingMapPlaceDto getPlace(String buildingId);
+
 	/** Adresses de bâtiments contenant ce texte, vingt au plus. */
 	List<HousingMapPlaceDto> search(String text);
 }

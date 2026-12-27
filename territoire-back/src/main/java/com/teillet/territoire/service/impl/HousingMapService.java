@@ -1,9 +1,11 @@
 package com.teillet.territoire.service.impl;
 
 import com.teillet.territoire.dto.HousingMapDto;
+import com.teillet.territoire.dto.HousingMapDto.MapPendingDto;
 import com.teillet.territoire.dto.HousingMapDto.MapTerritoryDto;
 import com.teillet.territoire.dto.HousingMapPlaceDto;
 import com.teillet.territoire.enums.HousingMapCategory;
+import com.teillet.territoire.exception.NotFoundException;
 import com.teillet.territoire.record.HousingEstimates;
 import com.teillet.territoire.record.HousingMapBuilding;
 import com.teillet.territoire.record.HousingTerritory;
@@ -44,7 +46,7 @@ public class HousingMapService implements IHousingMapService {
 	private volatile Snapshot snapshot;
 
 	/** Ce que la carte montre d'un calcul. */
-	private record Snapshot(HousingEstimates estimates, String version, Map<String, HousingMapBuilding> buildings, HousingMapDto map) {
+	private record Snapshot(HousingEstimates estimates, long number, String version, Map<String, HousingMapBuilding> buildings, HousingMapDto map) {
 	}
 
 	@Override
@@ -61,6 +63,13 @@ public class HousingMapService implements IHousingMapService {
 		Snapshot used = known != null && known.version().equals(version) ? known : current();
 		UUID importId = used.estimates().source().importId();
 		return new HousingTile(repository.findTile(importId, zoom, x, y, zoom == MAX_ZOOM, zoom == MIN_ZOOM ? SMALL_AREA : 0, used.buildings()), used.version().equals(version));
+	}
+
+	@Override
+	public HousingMapPlaceDto getPlace(String buildingId) {
+		Snapshot used = current();
+		return repository.findPlaces(used.estimates().source().importId(), List.of(buildingId), used.buildings()).stream().findFirst()
+				.orElseThrow(() -> new NotFoundException("Ce bâtiment n'est pas dans les données de logements"));
 	}
 
 	@Override
@@ -83,21 +92,25 @@ public class HousingMapService implements IHousingMapService {
 
 	private synchronized Snapshot refresh(HousingEstimates estimates) {
 		if (snapshot == null || snapshot.estimates() != estimates) {
-			snapshot = compute(estimates);
+			// Deux calculs dans la même milliseconde n'ont pas la même version : une tuile gardée ne masque jamais une correction
+			long number = estimates.computedAt().toEpochMilli();
+			snapshot = compute(estimates, snapshot == null ? number : Math.max(number, snapshot.number() + 1));
 		}
 		return snapshot;
 	}
 
-	private Snapshot compute(HousingEstimates estimates) {
+	private Snapshot compute(HousingEstimates estimates, long number) {
 		Map<String, HousingMapBuilding> buildings = new HashMap<>();
 		Map<HousingMapCategory, Long> counts = new EnumMap<>(HousingMapCategory.class);
 		Map<UUID, Integer> pending = new HashMap<>();
+		Map<String, Set<UUID>> concerned = new HashMap<>();
 		estimates.groups().forEach((id, group) -> {
 			HousingMapBuilding building = HousingMapBuilding.of(group, estimates.insights().getOrDefault(id, Set.of()));
 			buildings.put(id, building);
 			counts.merge(building.category(), 1L, Long::sum);
 			if (building.category().isPending()) {
-				HousingEstimator.concerned(group).forEach(territoryId -> pending.merge(territoryId, 1, Integer::sum));
+				concerned.put(id, HousingEstimator.concerned(group));
+				concerned.get(id).forEach(territoryId -> pending.merge(territoryId, 1, Integer::sum));
 			}
 		});
 		List<MapTerritoryDto> territories = repository.findOutlines().stream()
@@ -107,7 +120,10 @@ public class HousingMapService implements IHousingMapService {
 							territory.business() ? 0 : pending.getOrDefault(territory.id(), 0),
 							List.of(outline.labelLongitude(), outline.labelLatitude()), outline.geometry(), outline.blocks());
 				}).toList();
-		String version = Long.toString(estimates.computedAt().toEpochMilli(), Character.MAX_RADIX);
-		return new Snapshot(estimates, version, buildings, new HousingMapDto(version, MIN_ZOOM, MAX_ZOOM, counts, territories));
+		List<MapPendingDto> toHandle = repository.findPlaces(estimates.source().importId(), concerned.keySet(), buildings).stream()
+				.map(place -> new MapPendingDto(place.buildingId(), place.category(), place.reliability(), concerned.get(place.buildingId()), place.bounds()))
+				.toList();
+		String version = Long.toString(number, Character.MAX_RADIX);
+		return new Snapshot(estimates, number, version, buildings, new HousingMapDto(version, MIN_ZOOM, MAX_ZOOM, counts, toHandle, territories));
 	}
 }

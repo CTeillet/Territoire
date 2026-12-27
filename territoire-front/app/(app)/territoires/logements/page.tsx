@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Building2, List, MapIcon } from "lucide-react";
 import { FarHousing } from "@/components/housing/far-housing";
 import { HousingGroupList } from "@/components/housing/housing-group-list";
@@ -29,6 +29,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchHousingControl } from "@/lib/housing-api";
+import { housingMapTarget } from "@/lib/housing-map-state";
 import { filterBySearch } from "@/lib/search";
 import {
   readHousingReview,
@@ -65,6 +66,14 @@ const housingOf = (groups: HousingGroup[]) =>
 
 /** Contrôle de l'estimation des logements : bâtiments qui ne sont comptés dans aucun territoire, et pourquoi. */
 export default function HousingControlPage() {
+  return (
+    <Suspense>
+      <HousingControlContent />
+    </Suspense>
+  );
+}
+
+function HousingControlContent() {
   const router = useRouter();
   const { isAuthenticated, user } = useAuth();
   const allowed = isAuthenticated && canManageSettings(user?.role);
@@ -72,9 +81,18 @@ export default function HousingControlPage() {
   const [error, setError] = useState<string | null>(null);
   // Au retour d'une fiche, la liste reprend où elle en était
   const [review, setReview] = useState(readHousingReview);
+  // « Voir sur la carte » depuis une fiche ; demandé une seule fois, pas à chaque retour sur la page
+  const params = useSearchParams();
+  const [target, setTarget] = useState(() => housingMapTarget(params));
+  useEffect(() => {
+    if (params.size > 0)
+      window.history.replaceState(null, "", window.location.pathname);
+  }, [params]);
   const [view, setView] = useState<View>(
-    review?.view === "map" ? "map" : "list"
+    target || review?.view === "map" ? "map" : "list"
   );
+  /** Bâtiments à parcourir sur la carte, null tant qu'elle ne les connaît pas. */
+  const [queue, setQueue] = useState<string[] | null>(null);
   const [category, setCategory] = useState<Category>(
     (review?.category as Category) ?? "shared"
   );
@@ -125,6 +143,22 @@ export default function HousingControlPage() {
         : found,
     [found, filtered, filter]
   );
+  // Bâtiments sur lesquels portent les filtres, chacun une fois
+  const pending = useMemo(
+    () => [
+      ...new Map(
+        FILTERED.flatMap((value) => control?.[value] ?? []).map((group) => [
+          group.id,
+          group,
+        ])
+      ).values(),
+    ],
+    [control]
+  );
+  const mapGroups = useMemo(
+    () => pending.filter((group) => matchesHousingFilter(group, filter)),
+    [pending, filter]
+  );
   const resumeId = resumeHousingReview(
     review,
     shown.map(({ id }) => id)
@@ -132,15 +166,17 @@ export default function HousingControlPage() {
 
   useEffect(() => {
     if (!control) return;
+    const map = view === "map";
     saveHousingReview({
       view,
       category,
       filter,
       search,
-      ids: shown.map(({ id }) => id),
-      last: resumeId,
+      // Les fiches suivent l'ordre de la carte ou de la liste, selon d'où l'on vient
+      ids: map ? (queue ?? review?.ids ?? []) : shown.map(({ id }) => id),
+      last: map ? (queue ? null : (review?.last ?? null)) : resumeId,
     });
-  }, [control, view, category, filter, search, shown, resumeId]);
+  }, [control, view, category, filter, search, shown, resumeId, queue, review]);
 
   /** Un autre onglet, filtre ou recherche : la liste repart du début. */
   const change = (apply: () => void) => {
@@ -229,15 +265,6 @@ export default function HousingControlPage() {
   ];
   const countOf = (value: Category) =>
     control[value].length + (value === "review" ? control.suspended.length : 0);
-  // Bâtiments sur lesquels portent les filtres, chacun une fois
-  const pending = [
-    ...new Map(
-      FILTERED.flatMap((value) => control[value]).map((group) => [
-        group.id,
-        group,
-      ])
-    ).values(),
-  ];
   const counted = overview.territories.reduce(
     (sum, territory) => sum + (territory.housingCount ?? 0),
     0
@@ -279,7 +306,12 @@ export default function HousingControlPage() {
       {header}
       <Tabs
         value={view}
-        onValueChange={(value) => setView(value as View)}
+        onValueChange={(value) =>
+          change(() => {
+            setView(value as View);
+            setTarget(null);
+          })
+        }
         className="w-fit"
       >
         <TabsList aria-label="Affichage">
@@ -298,6 +330,11 @@ export default function HousingControlPage() {
           <HousingMap
             search={search}
             filter={filter}
+            groups={mapGroups}
+            review={review}
+            target={target}
+            onQueue={setQueue}
+            onChanged={() => setVersion((current) => current + 1)}
             toolbar={
               <div className="flex flex-col gap-2 md:flex-row md:items-center">
                 <div className="flex-1">{searchInput}</div>

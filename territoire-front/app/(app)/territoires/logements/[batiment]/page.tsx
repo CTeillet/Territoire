@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
@@ -33,13 +34,20 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import {
   fetchHousingGroup,
   saveHousingCorrection,
   withdrawHousingCorrection,
 } from "@/lib/housing-api";
+import { housingMapUrl } from "@/lib/housing-map-state";
 import {
   housingBuildingUrl,
   housingReviewPosition,
@@ -290,6 +298,13 @@ function HousingBuilding({ groupId }: { groupId: string }) {
         <Card>
           <CardHeader>
             <CardTitle>Emplacement</CardTitle>
+            <CardAction>
+              <Button asChild variant="outline" size="sm">
+                <Link href={housingMapUrl({ batiment: group.id })}>
+                  Voir sur la carte
+                </Link>
+              </Button>
+            </CardAction>
           </CardHeader>
           <CardContent className="space-y-3">
             <HousingBuildingMap detail={detail} />

@@ -122,6 +122,14 @@ export const fetchHousingMap = () =>
     "Impossible de charger la carte des bâtiments"
   );
 
+/** État et emprise d'un bâtiment. */
+export const fetchHousingMapPlace = (groupId: string) =>
+  apiRequest<HousingMapPlace>(
+    `${API_URL}/carte/batiments/${encodeURIComponent(groupId)}`,
+    {},
+    "Impossible de situer le bâtiment"
+  );
+
 /** Adresses de bâtiments contenant ce texte, vingt au plus. */
 export const searchHousingMap = (text: string) =>
   apiRequest<HousingMapPlace[]>(

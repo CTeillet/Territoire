@@ -48,6 +48,32 @@ export function housingReviewPosition(groupId: string) {
   };
 }
 
+/**
+ * Bâtiments avant et après celui-ci. S'il vient de sortir de la liste (traité), ce sont ceux qui l'entouraient dans la
+ * liste d'où il vient ; s'il n'y a jamais été, la liste commence au premier.
+ */
+export function reviewNeighbours(
+  ids: string[],
+  current: string | null,
+  trail: string[]
+) {
+  const index = current ? ids.indexOf(current) : -1;
+  if (index >= 0)
+    return {
+      index,
+      previous: ids[index - 1] ?? null,
+      next: ids[index + 1] ?? null,
+    };
+  const left = current ? trail.indexOf(current) : -1;
+  if (left < 0) return { index, previous: null, next: ids[0] ?? null };
+  const kept = (id: string) => ids.includes(id);
+  return {
+    index,
+    previous: trail.slice(0, left).findLast(kept) ?? null,
+    next: trail.slice(left).find(kept) ?? null,
+  };
+}
+
 /** Où reprendre dans la liste actuelle : le dernier bâtiment ouvert, ou s'il n'y est plus le premier qui le suivait. */
 export function resumeHousingReview(
   state: HousingReviewState | null,

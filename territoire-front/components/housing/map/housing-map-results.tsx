@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { MapPinned } from "lucide-react";
 import { CategorySwatch } from "@/components/housing/map/housing-map-legend";
 import { searchHousingMap } from "@/lib/housing-api";
-import { boundsOf } from "@/lib/housing-map";
 import { filterBySearch } from "@/lib/search";
 import {
   HOUSING_MAP_CATEGORIES,
@@ -25,10 +24,12 @@ export function HousingMapResults({
   search,
   territories,
   onPick,
+  onTerritory,
 }: {
   search: string;
   territories: HousingMapTerritory[];
-  onPick: (bounds: MapBounds, selection: HousingMapSelection | null) => void;
+  onPick: (bounds: MapBounds, selection: HousingMapSelection) => void;
+  onTerritory: (territory: HousingMapTerritory) => void;
 }) {
   const text = search.trim();
   const [found, setFound] = useState<{
@@ -78,7 +79,7 @@ export function HousingMapResults({
             <button
               type="button"
               className={item}
-              onClick={() => onPick(boundsOf(territory.geometry), null)}
+              onClick={() => onTerritory(territory)}
             >
               <MapPinned aria-hidden="true" className="size-5 shrink-0" />
               Territoire {territory.name}

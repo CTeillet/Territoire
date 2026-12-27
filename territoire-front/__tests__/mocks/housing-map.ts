@@ -1,5 +1,9 @@
 import type { Polygon } from "geojson";
-import { HousingMapData, HousingMapTerritory } from "@/models/housing-map";
+import {
+  HousingMapData,
+  HousingMapPending,
+  HousingMapTerritory,
+} from "@/models/housing-map";
 
 const square = (west: number, south: number): Polygon => ({
   type: "Polygon",
@@ -28,6 +32,17 @@ export const mapTerritory = (
   ...extra,
 });
 
+export const mapPending = (
+  extra: Partial<HousingMapPending> = {}
+): HousingMapPending => ({
+  id: "b1",
+  category: "PROPOSAL",
+  reliability: "MEDIUM",
+  territories: ["t1"],
+  bounds: [2.37, 48.7, 2.371, 48.701],
+  ...extra,
+});
+
 export const mapData = (
   extra: Partial<HousingMapData> = {}
 ): HousingMapData => ({
@@ -35,6 +50,11 @@ export const mapData = (
   minZoom: 14,
   maxZoom: 16,
   counts: { COUNTED: 1200, PROPOSAL: 3 },
+  pending: [
+    mapPending({ id: "b1" }),
+    mapPending({ id: "b2", territories: ["t1", "t2"] }),
+    mapPending({ id: "b3", category: "CONTRADICTION", territories: ["t2"] }),
+  ],
   territories: [
     mapTerritory(),
     mapTerritory({

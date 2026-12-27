@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class HousingMapControllerIntegrationTest {
 	private static final String MAP = "/api/logements/carte";
 	private static final String TILE = MAP + "/tuiles/16/33206/22562?version=v1";
+	private static final String PLACE = MAP + "/batiments/g1";
 	private static final String SEARCH = MAP + "/recherche?texte=Haute";
 
 	@Autowired
@@ -41,14 +42,14 @@ class HousingMapControllerIntegrationTest {
 	@Test
 	@WithMockUser(roles = "GESTIONNAIRE")
 	void onlyForThoseWhoControlHousing() throws Exception {
-		for (String url : List.of(MAP, TILE, SEARCH)) {
+		for (String url : List.of(MAP, TILE, PLACE, SEARCH)) {
 			mockMvc.perform(get(url)).andExpect(status().isForbidden());
 		}
 	}
 
 	@Test
 	void notForAnonymousVisitors() throws Exception {
-		for (String url : List.of(MAP, TILE, SEARCH)) {
+		for (String url : List.of(MAP, TILE, PLACE, SEARCH)) {
 			mockMvc.perform(get(url)).andExpect(status().is4xxClientError());
 		}
 	}
@@ -56,13 +57,19 @@ class HousingMapControllerIntegrationTest {
 	@Test
 	@WithMockUser(roles = "SUPERVISEUR")
 	void mapAndSearchAreJson() throws Exception {
-		when(housingMapService.getMap()).thenReturn(new HousingMapDto("v1", 14, 16, Map.of(HousingMapCategory.COUNTED, 3L),
+		when(housingMapService.getMap()).thenReturn(new HousingMapDto("v1", 14, 16, Map.of(HousingMapCategory.COUNTED, 3L), List.of(),
 				List.of(new HousingMapDto.MapTerritoryDto(UUID.randomUUID(), "R-12", "Juvisy", false, 2, List.of(2.3, 48.7),
 						"{\"type\":\"Polygon\"}", "{\"type\":\"MultiPolygon\"}"))));
+		when(housingMapService.getPlace("g1")).thenReturn(new HousingMapPlaceDto("g1", null, HousingMapCategory.COUNTED, null, List.of(1.0, 2.0, 3.0, 4.0)));
 		when(housingMapService.search("Haute")).thenReturn(List.of(new HousingMapPlaceDto("g1", "1 Rue Haute", HousingMapCategory.COUNTED, null, List.of(1.0, 2.0, 3.0, 4.0))));
 
 		mockMvc.perform(get(MAP)).andExpect(status().isOk()).andExpect(jsonPath("$.counts.COUNTED").value(3))
 				.andExpect(jsonPath("$.territories[0].geometry.type").value("Polygon"));
+		// La carte se revérifie toujours, sans la renvoyer si rien n'a changé
+		String tag = mockMvc.perform(get(MAP)).andExpect(header().string("Cache-Control", "no-cache, private")).andReturn().getResponse().getHeader("ETag");
+		mockMvc.perform(get(MAP).header("If-None-Match", tag)).andExpect(status().isNotModified()).andExpect(content().string(""));
+		mockMvc.perform(get(MAP).header("If-None-Match", "W/\"v0\"")).andExpect(status().isOk());
+		mockMvc.perform(get(PLACE)).andExpect(status().isOk()).andExpect(jsonPath("$.bounds[3]").value(4));
 		mockMvc.perform(get(SEARCH)).andExpect(status().isOk()).andExpect(jsonPath("$[0].buildingId").value("g1"));
 	}
 
