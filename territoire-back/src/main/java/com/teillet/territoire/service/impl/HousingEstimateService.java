@@ -1,5 +1,6 @@
 package com.teillet.territoire.service.impl;
 
+import com.teillet.territoire.dto.BlockDto;
 import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingCorrectionDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
@@ -9,6 +10,8 @@ import com.teillet.territoire.dto.HousingGroupDetailDto.SourceValueDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingGroupDto.GroupTerritoryDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
+import com.teillet.territoire.dto.HousingPreviewDto;
+import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.HousingSourceDto;
 import com.teillet.territoire.dto.HousingSuspendedDto;
@@ -27,8 +30,10 @@ import com.teillet.territoire.repository.HousingEstimateRepository;
 import com.teillet.territoire.repository.HousingEstimateRepository.FarTotals;
 import com.teillet.territoire.service.IHousingEstimateService;
 import com.teillet.territoire.service.ISettingService;
+import com.teillet.territoire.utils.GeoJsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.locationtech.jts.geom.Polygon;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -57,6 +62,10 @@ public class HousingEstimateService implements IHousingEstimateService {
 	static final int FAR_PAGE_SIZE = 50;
 	/** Territoires montrés autour d'un bâtiment, pour pouvoir lui en attribuer un qui ne le touche pas. */
 	private static final int NEIGHBOUR_METERS = 200;
+	/** Au-delà, l'aperçu d'un pâté est refusé : des milliers de bâtiments à renvoyer à chaque point posé. */
+	private static final double PREVIEW_MAX_SQUARE_KM = 4;
+	private static final int PREVIEW_MAX_POINTS = 1000;
+	private static final double KM_PER_DEGREE = 111.32;
 	private static final Comparator<HousingBuildings> LARGEST_FIRST = Comparator
 			.comparing(HousingBuildings::housingCount, Comparator.nullsLast(Comparator.reverseOrder()))
 			.thenComparing(HousingBuildings::id);
@@ -210,7 +219,7 @@ public class HousingEstimateService implements IHousingEstimateService {
 		List<HousingCorrection> suspended = correct(groups, key, territories);
 		List<TerritoryHousingDto> totals = HousingEstimator.totals(key.territories(), groups.values());
 		log.info("Logements estimés pour {} territoires en {} ms", totals.size(), (System.nanoTime() - start) / 1_000_000);
-		return new HousingEstimates(key.source(), Instant.now(), key.coveragePercent(), key.nearbyMeters(), territories, totals, groups,
+		return new HousingEstimates(key.source(), Instant.now(), key.coveragePercent(), key.nearbyMeters(), territories, totals, contacts, groups,
 				suspended);
 	}
 
@@ -233,6 +242,42 @@ public class HousingEstimateService implements IHousingEstimateService {
 			}
 		}
 		return suspended;
+	}
+
+	@Override
+	public Optional<HousingPreviewDto> preview(UUID territoryId, HousingPreviewRequestDto request) {
+		return estimates().map(estimates -> preview(estimates, territoryId, request));
+	}
+
+	private HousingPreviewDto preview(HousingEstimates estimates, UUID territoryId, HousingPreviewRequestDto request) {
+		if ((request.coordinates() == null) == (request.removedBlockId() == null)) {
+			throw new IllegalArgumentException("Indiquez un pâté à ajouter ou un pâté à retirer");
+		}
+		HousingTerritory territory = estimates.territories().get(territoryId);
+		if (territory == null) {
+			throw new NotFoundException("Territoire introuvable");
+		}
+		if (request.removedBlockId() != null && !List.of(territory.blocks().split(",")).contains(request.removedBlockId().toString())) {
+			throw new NotFoundException("Pâté introuvable dans ce territoire");
+		}
+		UUID importId = estimates.source().importId();
+		HousingPreview preview = HousingPreview.of(estimates, territoryId,
+				repository.findContacts(importId, estimates.nearbyMeters(), territoryId, drawn(request), request.removedBlockId()));
+		return preview.toDto(repository.findGeometries(importId, preview.changedIds()));
+	}
+
+	private static Polygon drawn(HousingPreviewRequestDto request) {
+		if (request.coordinates() == null) {
+			return null;
+		}
+		BlockDto block = new BlockDto();
+		block.setCoordinates(request.coordinates());
+		Polygon polygon = GeoJsonUtils.convertGeoJsonToPolygon(block);
+		double squareKm = polygon.getArea() * KM_PER_DEGREE * KM_PER_DEGREE * Math.cos(Math.toRadians(polygon.getCoordinate().y));
+		if (squareKm > PREVIEW_MAX_SQUARE_KM || polygon.getNumPoints() > PREVIEW_MAX_POINTS) {
+			throw new IllegalArgumentException("Pâté trop grand ou trop détaillé pour estimer ses logements");
+		}
+		return polygon;
 	}
 
 	private static HousingOverviewDto toOverview(HousingEstimates estimates, Predicate<TerritoryHousingDto> filter) {

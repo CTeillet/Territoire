@@ -8,6 +8,8 @@ import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingMoveRequestDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
+import com.teillet.territoire.dto.HousingPreviewDto;
+import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.enums.AuditAction;
 import com.teillet.territoire.record.HousingCorrection;
 import com.teillet.territoire.service.IHousingCorrectionService;
@@ -16,6 +18,7 @@ import com.teillet.territoire.service.impl.AuditService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -55,6 +58,13 @@ public class HousingController {
 	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
 	public List<HousingGroupDto> getBuildings(@PathVariable UUID territoryId) {
 		return housingEstimateService.getBuildings(territoryId);
+	}
+
+	/** Effet d'un pâté à ajouter ou à retirer, sans rien enregistrer ; 204 si l'estimation est désactivée ou sans données. */
+	@PostMapping("/territoires/{territoryId}/apercu")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public ResponseEntity<HousingPreviewDto> preview(@PathVariable UUID territoryId, @RequestBody HousingPreviewRequestDto request) {
+		return housingEstimateService.preview(territoryId, request).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
 	@GetMapping("/controle")

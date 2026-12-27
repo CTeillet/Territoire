@@ -10,6 +10,7 @@ export type FakeLayer = {
   bindTooltip: (content: HTMLElement | string) => void;
   on: (event: string, handler: (event: unknown) => void) => void;
   remove: () => void;
+  setStyle: (style: unknown) => void;
 };
 
 export const layers: FakeLayer[] = [];
@@ -27,6 +28,7 @@ export function fakeLayer(): FakeLayer {
       layer.handlers[event] = handler;
     },
     remove: vi.fn(),
+    setStyle: vi.fn(),
   };
   layers.push(layer);
   return layer;

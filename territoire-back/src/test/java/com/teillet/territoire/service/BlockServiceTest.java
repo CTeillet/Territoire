@@ -61,6 +61,20 @@ class BlockServiceTest {
 	}
 
 	@Test
+	void crossedOrIncompleteOutlinesAreRefused() {
+		UUID territoryId = UUID.randomUUID();
+		for (List<List<Double>> ring : List.of(
+				List.of(List.of(2.0, 48.0), List.of(2.1, 48.1), List.of(2.1, 48.0), List.of(2.0, 48.1)),
+				List.of(List.of(2.0, 48.0), List.of(2.1, 48.1), List.of(2.0, 48.0)),
+				List.of(List.of(2.0), List.of(2.1, 48.1), List.of(2.1, 48.0)))) {
+			BlockDto block = new BlockDto();
+			block.setCoordinates(List.of(ring));
+			assertThrows(IllegalArgumentException.class, () -> blockService.addBlockToTerritory(territoryId, block));
+		}
+		verify(blockRepository, never()).save(any());
+	}
+
+	@Test
 	void testRemoveBlockTerritory() {
 		UUID territoryId = UUID.randomUUID();
 		UUID blockId = UUID.randomUUID();

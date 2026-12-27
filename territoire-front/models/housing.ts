@@ -284,3 +284,57 @@ export function housingText(housing: TerritoryHousing): string {
     .filter(Boolean)
     .join(" · ");
 }
+
+/** Pâté à ajouter ou à retirer (cf. HousingPreviewRequestDto). */
+export type HousingPreviewRequest =
+  { coordinates: number[][][] } | { removedBlockId: string };
+
+export type HousingPreviewState =
+  "COUNTED" | "TO_DISTRIBUTE" | "OVERFLOW" | "UNKNOWN" | "ZERO" | "SET_ASIDE";
+
+export interface HousingPreviewBuilding {
+  id: string;
+  housingCount: number | null;
+  /** null hors du territoire. */
+  before: HousingPreviewState | null;
+  after: HousingPreviewState | null;
+  sharedWith: string[];
+  geometry: Geometry;
+}
+
+/** Logements d'un territoire avant et après un changement de pâté (cf. HousingPreviewDto). */
+export interface HousingPreview {
+  before: TerritoryHousing;
+  after: TerritoryHousing;
+  city: string;
+  /** Des autres territoires de la ville à l'estimation complète ; null s'il n'y en a pas. */
+  cityMedian: number | null;
+  cityTerritories: number;
+  neighbours: {
+    id: string;
+    name: string;
+    before: number | null;
+    after: number | null;
+  }[];
+  /** Seulement ceux dont la situation change. */
+  buildings: HousingPreviewBuilding[];
+}
+
+export type PreviewGroup =
+  "COUNTED" | "TO_DISTRIBUTE" | "OVERFLOW" | "UNKNOWN" | "LEAVING";
+
+export const HOUSING_PREVIEW_COLOR: Record<PreviewGroup, string> = {
+  COUNTED: "#16a34a",
+  TO_DISTRIBUTE: "#f59e0b",
+  OVERFLOW: "#7c3aed",
+  UNKNOWN: "#6b7280",
+  LEAVING: "#dc2626",
+};
+
+/** Ce qu'il faut montrer d'un bâtiment changé ; null sans logement ou écarté par une correction. */
+export function previewGroup({
+  after,
+}: HousingPreviewBuilding): PreviewGroup | null {
+  if (after === null) return "LEAVING";
+  return after === "ZERO" || after === "SET_ASIDE" ? null : after;
+}

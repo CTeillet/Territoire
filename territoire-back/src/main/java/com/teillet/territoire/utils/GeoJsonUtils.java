@@ -15,6 +15,7 @@ import org.locationtech.jts.geom.*;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class GeoJsonUtils {
@@ -209,10 +210,12 @@ public class GeoJsonUtils {
 		return featureBuilder.buildFeature(null);
 	}
 
+	/** @throws IllegalArgumentException si le tracé est vide, incomplet ou se croise : le motif est affichable */
 	public static Polygon convertGeoJsonToPolygon(BlockDto blockDTO) {
 		final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
-		if (blockDTO.getCoordinates() == null || blockDTO.getCoordinates().isEmpty()) {
+		if (blockDTO.getCoordinates() == null || blockDTO.getCoordinates().isEmpty()
+				|| blockDTO.getCoordinates().getFirst().stream().anyMatch(point -> point.size() < 2 || point.stream().anyMatch(Objects::isNull))) {
 			throw new IllegalArgumentException("Le GeoJSON est vide ou invalide.");
 		}
 
@@ -222,6 +225,10 @@ public class GeoJsonUtils {
 				.map(coord -> new Coordinate(coord.getFirst(), coord.get(1))) // lng, lat -> Coordinate
 				.collect(Collectors.toList());
 
+		if (coordinateList.stream().distinct().count() < 3) {
+			throw new IllegalArgumentException("Un pâté a au moins trois points.");
+		}
+
 		// Vérification : Ajouter le premier point à la fin si nécessaire
 		if (!coordinateList.getFirst().equals(coordinateList.getLast())) {
 			coordinateList.add(coordinateList.getFirst()); // Ajoute le premier point à la fin
@@ -230,6 +237,10 @@ public class GeoJsonUtils {
 		// Conversion en tableau pour JTS
 		Coordinate[] coordinates = coordinateList.toArray(new Coordinate[0]);
 
-		return geometryFactory.createPolygon(coordinates);
+		Polygon polygon = geometryFactory.createPolygon(coordinates);
+		if (!polygon.isValid()) {
+			throw new IllegalArgumentException("Le tracé du pâté se croise : déplacez ou retirez un de ses points.");
+		}
+		return polygon;
 	}
 }

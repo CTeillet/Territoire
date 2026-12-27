@@ -13,6 +13,7 @@ const createControl = GeomanControl as unknown as (props: {
 }) => {
   options: object;
   addTo: (map: unknown) => void;
+  remove: () => void;
 };
 
 describe("GeomanControl", () => {
@@ -35,7 +36,23 @@ describe("GeomanControl", () => {
         removalMode: false,
       })
     );
-    expect(pm.setGlobalOptions).toHaveBeenCalledWith({ snappable: false });
+    expect(pm.setGlobalOptions).toHaveBeenCalledWith({
+      snappable: false,
+      allowSelfIntersection: false,
+    });
+  });
+
+  it("retire ses outils de la carte", () => {
+    const pm = {
+      addControls: vi.fn(),
+      setGlobalOptions: vi.fn(),
+      removeControls: vi.fn(),
+    };
+    const control = createControl({ position: "topleft" });
+    expect(() => control.remove()).not.toThrow();
+    control.addTo({ pm });
+    control.remove();
+    expect(pm.removeControls).toHaveBeenCalledOnce();
   });
 
   it("ne fait rien si Geoman n'est pas chargé sur la carte", () => {
