@@ -85,6 +85,21 @@ describe("Contrôle des logements", () => {
     expect(screen.getByText("9 Quai Bas")).toBeInTheDocument();
   });
 
+  it("passe de la liste à la carte et s'en souvient", async () => {
+    mockApi({ "GET /api/logements/controle": control() });
+    const { unmount } = renderWithStore(<HousingControlPage />, "ADMIN");
+    await userEvent.click(await screen.findByRole("tab", { name: "Carte" }));
+    // jsdom ne sait pas dessiner la carte : elle renvoie à la liste
+    expect(await screen.findByText("Carte indisponible")).toBeInTheDocument();
+    expect(screen.queryByText("Logements comptés")).not.toBeInTheDocument();
+    unmount();
+
+    renderWithStore(<HousingControlPage />, "ADMIN");
+    expect(await screen.findByText("Carte indisponible")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Liste" }));
+    expect(screen.getByText("Logements comptés")).toBeInTheDocument();
+  });
+
   it("ne montre les bâtiments éloignés qu'à la demande, page par page", async () => {
     const far = vi.fn();
     const api = mockApi({

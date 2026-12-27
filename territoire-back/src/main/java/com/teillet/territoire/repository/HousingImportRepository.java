@@ -183,7 +183,8 @@ public class HousingImportRepository {
 
 		@Override
 		public void construction(HousingConstructionRow row) {
-			constructions.add(new Object[]{importId, row.constructionId(), row.groupId(), row.fictiveGeometry(), row.wkt()});
+			constructions.add(new Object[]{importId, row.constructionId(), row.groupId(), row.fictiveGeometry(), row.wkt(),
+					row.height(), row.fictiveHeight()});
 			flushIfFull(constructions, this::flushConstructions);
 		}
 
@@ -255,8 +256,9 @@ public class HousingImportRepository {
 		private void flushConstructions() {
 			flushGroups();
 			write(constructions, """
-					INSERT INTO public.housing_construction (import_id, construction_id, group_id, fictive_geometry, geom)
-					VALUES (?, ?, ?, ?, ST_Multi(ST_GeomFromText(?, 2154)))
+					INSERT INTO public.housing_construction (import_id, construction_id, group_id, fictive_geometry, geom,
+						height, fictive_height)
+					VALUES (?, ?, ?, ?, ST_Multi(ST_GeomFromText(?, 2154)), ?, ?)
 					""");
 		}
 

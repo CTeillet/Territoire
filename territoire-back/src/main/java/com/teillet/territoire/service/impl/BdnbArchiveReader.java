@@ -56,6 +56,8 @@ public class BdnbArchiveReader implements IHousingSourceReader {
 	static final int MAX_REJECTS = 1000;
 	/** Taille décompressée maximale d'un fichier (le plus gros du département 91 fait 130 Mo). */
 	private static final long MAX_ENTRY_BYTES = 2L * 1024 * 1024 * 1024;
+	/** En mètres ; au-delà, ce n'est pas un bâtiment (la tour First, la plus haute de France, en fait 231). */
+	private static final double MAX_HEIGHT = 350;
 	/** Emprise large de la métropole en Lambert-93 : repère un fichier livré dans une autre projection. */
 	private static final Envelope LAMBERT_93 = new Envelope(0, 1_300_000, 6_000_000, 7_200_000);
 
@@ -296,7 +298,7 @@ public class BdnbArchiveReader implements IHousingSourceReader {
 		/** @return le groupe de chaque construction gardée */
 		private Map<String, String> readConstructions(Set<String> loaded) throws IOException {
 			Map<String, String> constructions = new HashMap<>();
-			forEachRow(CONSTRUCTIONS, List.of("WKT", CONSTRUCTION_ID, GROUP_ID, "fictive_geom_cstr"), row -> {
+			forEachRow(CONSTRUCTIONS, List.of("WKT", CONSTRUCTION_ID, GROUP_ID, "fictive_geom_cstr", "hauteur", "fictive_hauteur_cstr"), row -> {
 				String id = row.get(CONSTRUCTION_ID);
 				if (!loaded.contains(row.get(GROUP_ID))) {
 					return;
@@ -310,9 +312,20 @@ public class BdnbArchiveReader implements IHousingSourceReader {
 					return;
 				}
 				requireUnique(constructions.put(id, row.get(GROUP_ID)) == null, CONSTRUCTIONS, id);
-				sink.construction(new HousingConstructionRow(id, row.get(GROUP_ID), !"0".equals(row.get("fictive_geom_cstr")), row.get("WKT")));
+				sink.construction(new HousingConstructionRow(id, row.get(GROUP_ID), !"0".equals(row.get("fictive_geom_cstr")),
+						height(row), !"0".equals(row.get("fictive_hauteur_cstr")), row.get("WKT")));
 			});
 			return constructions;
+		}
+
+		/** Une hauteur absurde n'empêche pas de garder la construction : elle est seulement inconnue. */
+		private static Double height(CSVRecord row) {
+			try {
+				double height = Double.parseDouble(row.get("hauteur"));
+				return height > 0 && height <= MAX_HEIGHT ? height : null;
+			} catch (NumberFormatException e) {
+				return null;
+			}
 		}
 
 		/** En deux passages : un objet IGN peut aussi correspondre à un bâtiment d'une commune qui n'est pas gardée. */

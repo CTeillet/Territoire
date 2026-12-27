@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Building2 } from "lucide-react";
+import { AlertTriangle, Building2, List, MapIcon } from "lucide-react";
 import { FarHousing } from "@/components/housing/far-housing";
 import { HousingGroupList } from "@/components/housing/housing-group-list";
+import { HousingMap } from "@/components/housing/map/housing-map";
 import { HousingSuspendedList } from "@/components/housing/housing-suspended-list";
 import { HousingSource } from "@/components/housing/housing-source";
 import {
@@ -44,6 +45,7 @@ import {
 } from "@/models/housing";
 import { canManageSettings } from "@/models/role";
 
+type View = "list" | "map";
 type Category =
   "shared" | "overflow" | "nearby" | "business" | "corrected" | "review";
 
@@ -70,6 +72,9 @@ export default function HousingControlPage() {
   const [error, setError] = useState<string | null>(null);
   // Au retour d'une fiche, la liste reprend où elle en était
   const [review, setReview] = useState(readHousingReview);
+  const [view, setView] = useState<View>(
+    review?.view === "map" ? "map" : "list"
+  );
   const [category, setCategory] = useState<Category>(
     (review?.category as Category) ?? "shared"
   );
@@ -128,13 +133,14 @@ export default function HousingControlPage() {
   useEffect(() => {
     if (!control) return;
     saveHousingReview({
+      view,
       category,
       filter,
       search,
       ids: shown.map(({ id }) => id),
       last: resumeId,
     });
-  }, [control, category, filter, search, shown, resumeId]);
+  }, [control, view, category, filter, search, shown, resumeId]);
 
   /** Un autre onglet, filtre ou recherche : la liste repart du début. */
   const change = (apply: () => void) => {
@@ -223,144 +229,195 @@ export default function HousingControlPage() {
   ];
   const countOf = (value: Category) =>
     control[value].length + (value === "review" ? control.suspended.length : 0);
+  // Bâtiments sur lesquels portent les filtres, chacun une fois
+  const pending = [
+    ...new Map(
+      FILTERED.flatMap((value) => control[value]).map((group) => [
+        group.id,
+        group,
+      ])
+    ).values(),
+  ];
   const counted = overview.territories.reduce(
     (sum, territory) => sum + (territory.housingCount ?? 0),
     0
   );
 
+  const searchInput = (
+    <SearchInput
+      value={search}
+      onChange={(value) => change(() => setSearch(value))}
+      placeholder="Rechercher une adresse, un territoire..."
+      label="Rechercher un bâtiment"
+    />
+  );
+  const filterSelect = (groups: HousingGroup[]) => (
+    <Select
+      value={filter}
+      onValueChange={(value) => change(() => setFilter(value as HousingFilter))}
+    >
+      <SelectTrigger aria-label="Filtrer" className="w-full md:w-80">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {(Object.keys(HOUSING_FILTER) as HousingFilter[]).map((value) => (
+          <SelectItem key={value} value={value}>
+            {HOUSING_FILTER[value]} (
+            {
+              groups.filter((group) => matchesHousingFilter(group, value))
+                .length
+            }
+            )
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
   return (
     <PageContainer>
       {header}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard
-          title="Logements comptés"
-          value={counted.toLocaleString("fr-FR")}
-        />
-        <StatCard
-          title="À répartir"
-          value={housingOf(control.shared).toLocaleString("fr-FR")}
-        />
-        <StatCard
-          title="Débords à vérifier"
-          value={housingOf(control.overflow).toLocaleString("fr-FR")}
-        />
-        <StatCard
-          title={`Hors territoire, à ${overview.nearbyMeters} m au plus`}
-          value={housingOf(control.nearby).toLocaleString("fr-FR")}
-        />
-      </div>
-      <HousingSource overview={overview} />
-
       <Tabs
-        value={category}
-        onValueChange={(value) => change(() => setCategory(value as Category))}
+        value={view}
+        onValueChange={(value) => setView(value as View)}
+        className="w-fit"
       >
-        {/* Téléphone : les onglets ne tiennent pas sur la largeur, une liste déroulante les remplace */}
-        <Select
-          value={category}
-          onValueChange={(value) =>
-            change(() => setCategory(value as Category))
-          }
-        >
-          <SelectTrigger aria-label="Catégorie" className="w-full md:hidden">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {categories.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label} ({countOf(value)})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <TabsList className="hidden md:inline-flex">
-          {categories.map(({ value, label }) => (
-            <TabsTrigger key={value} value={value}>
-              {label} ({countOf(value)})
-            </TabsTrigger>
-          ))}
+        <TabsList aria-label="Affichage">
+          <TabsTrigger value="list">
+            <List aria-hidden="true" />
+            Liste
+          </TabsTrigger>
+          <TabsTrigger value="map">
+            <MapIcon aria-hidden="true" />
+            Carte
+          </TabsTrigger>
         </TabsList>
-        <SearchInput
-          value={search}
-          onChange={(value) => change(() => setSearch(value))}
-          placeholder="Rechercher une adresse, un territoire..."
-          label="Rechercher un bâtiment"
-        />
-        {filtered && (
-          <Select
-            value={filter}
+      </Tabs>
+      {view === "map" ? (
+        <>
+          <HousingMap
+            search={search}
+            filter={filter}
+            toolbar={
+              <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                <div className="flex-1">{searchInput}</div>
+                {filterSelect(pending)}
+              </div>
+            }
+          />
+          <HousingSource overview={overview} />
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <StatCard
+              title="Logements comptés"
+              value={counted.toLocaleString("fr-FR")}
+            />
+            <StatCard
+              title="À répartir"
+              value={housingOf(control.shared).toLocaleString("fr-FR")}
+            />
+            <StatCard
+              title="Débords à vérifier"
+              value={housingOf(control.overflow).toLocaleString("fr-FR")}
+            />
+            <StatCard
+              title={`Hors territoire, à ${overview.nearbyMeters} m au plus`}
+              value={housingOf(control.nearby).toLocaleString("fr-FR")}
+            />
+          </div>
+          <HousingSource overview={overview} />
+
+          <Tabs
+            value={category}
             onValueChange={(value) =>
-              change(() => setFilter(value as HousingFilter))
+              change(() => setCategory(value as Category))
             }
           >
-            <SelectTrigger aria-label="Filtrer" className="w-full md:w-80">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(HOUSING_FILTER) as HousingFilter[]).map((value) => (
-                <SelectItem key={value} value={value}>
-                  {HOUSING_FILTER[value]} (
-                  {
-                    found.filter((group) => matchesHousingFilter(group, value))
-                      .length
-                  }
-                  )
-                </SelectItem>
+            {/* Téléphone : les onglets ne tiennent pas sur la largeur, une liste déroulante les remplace */}
+            <Select
+              value={category}
+              onValueChange={(value) =>
+                change(() => setCategory(value as Category))
+              }
+            >
+              <SelectTrigger
+                aria-label="Catégorie"
+                className="w-full md:hidden"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label} ({countOf(value)})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <TabsList className="hidden md:inline-flex">
+              {categories.map(({ value, label }) => (
+                <TabsTrigger key={value} value={value}>
+                  {label} ({countOf(value)})
+                </TabsTrigger>
               ))}
-            </SelectContent>
-          </Select>
-        )}
-        {categories.map(({ value, help }) => (
-          <TabsContent key={value} value={value}>
-            <Card>
-              <CardContent className="space-y-3">
-                <p className="text-sm text-muted-foreground">{help}</p>
-                {filtered && filter !== "ALL" && shown.length > 0 && (
-                  <p className="text-sm font-medium">
-                    {shown.length.toLocaleString("fr-FR")}{" "}
-                    {shown.length > 1 ? "bâtiments" : "bâtiment"},{" "}
-                    {housingLabel(housingOf(shown))}
-                  </p>
-                )}
-                <HousingGroupList
-                  key={`${search}-${filter}`}
-                  groups={shown}
-                  resumeId={resumeId}
-                  emptyMessage={
-                    filtered && filter !== "ALL"
-                      ? "Aucun bâtiment avec ce filtre."
-                      : "Aucun bâtiment."
-                  }
-                />
-                {value === "review" && control.suspended.length > 0 && (
-                  <HousingSuspendedList
-                    items={control.suspended}
-                    onMoved={() => setVersion((current) => current + 1)}
-                  />
-                )}
-                {value === "nearby" && (
-                  <div className="space-y-3 border-t pt-4">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        id="show-far"
-                        checked={showFar}
-                        onCheckedChange={(checked) =>
-                          setShowFar(checked === true)
-                        }
+            </TabsList>
+            {searchInput}
+            {filtered && filterSelect(found)}
+            {categories.map(({ value, help }) => (
+              <TabsContent key={value} value={value}>
+                <Card>
+                  <CardContent className="space-y-3">
+                    <p className="text-sm text-muted-foreground">{help}</p>
+                    {filtered && filter !== "ALL" && shown.length > 0 && (
+                      <p className="text-sm font-medium">
+                        {shown.length.toLocaleString("fr-FR")}{" "}
+                        {shown.length > 1 ? "bâtiments" : "bâtiment"},{" "}
+                        {housingLabel(housingOf(shown))}
+                      </p>
+                    )}
+                    <HousingGroupList
+                      key={`${search}-${filter}`}
+                      groups={shown}
+                      resumeId={resumeId}
+                      emptyMessage={
+                        filtered && filter !== "ALL"
+                          ? "Aucun bâtiment avec ce filtre."
+                          : "Aucun bâtiment."
+                      }
+                    />
+                    {value === "review" && control.suspended.length > 0 && (
+                      <HousingSuspendedList
+                        items={control.suspended}
+                        onMoved={() => setVersion((current) => current + 1)}
                       />
-                      <Label htmlFor="show-far">
-                        Afficher aussi les bâtiments à plus de{" "}
-                        {overview.nearbyMeters} m
-                      </Label>
-                    </div>
-                    {showFar && <FarHousing search={search.trim()} />}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        ))}
-      </Tabs>
+                    )}
+                    {value === "nearby" && (
+                      <div className="space-y-3 border-t pt-4">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id="show-far"
+                            checked={showFar}
+                            onCheckedChange={(checked) =>
+                              setShowFar(checked === true)
+                            }
+                          />
+                          <Label htmlFor="show-far">
+                            Afficher aussi les bâtiments à plus de{" "}
+                            {overview.nearbyMeters} m
+                          </Label>
+                        </div>
+                        {showFar && <FarHousing search={search.trim()} />}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            ))}
+          </Tabs>
+        </>
+      )}
     </PageContainer>
   );
 }

@@ -1,0 +1,456 @@
+/**
+ * Carte des bâtiments (MapLibre) : style, couches et filtres, sans la carte elle-même. Les emprises viennent de l'API
+ * par tuiles vectorielles, en deux couches à ne pas confondre : « batiments » (groupes de la BDNB, qui portent le
+ * nombre de logements) et « constructions » (constructions physiques d'un groupe, qui portent une hauteur).
+ *
+ * Vue en relief, plus tard : la couche « constructions » des tuiles donne déjà la hauteur, si elle est fictive, et
+ * l'état du bâtiment. Il suffira d'une couche fill-extrusion de plus dans housingLayers et d'autoriser l'inclinaison
+ * de la carte (cf. housing-map-canvas.tsx).
+ */
+import type { Feature, FeatureCollection } from "geojson";
+import type {
+  ExpressionSpecification,
+  FilterSpecification,
+  LayerSpecification,
+  StyleSpecification,
+} from "maplibre-gl";
+import { filterStyle, STREET_NAMES_SOURCE } from "@/lib/ign-plan";
+import type { HousingFilter } from "@/models/housing";
+import {
+  HOUSING_MAP_CATEGORIES,
+  HousingMapBackground,
+  HousingMapCategory,
+  HousingMapData,
+  HousingMapLayer,
+  HousingMapTerritory,
+  MapBounds,
+} from "@/models/housing-map";
+import type { PlanTheme } from "@/models/plan-theme";
+
+/** Protocole des tuiles, servi par authFetch : le jeton est ajouté, et renouvelé s'il a expiré. */
+export const TILE_PROTOCOL = "logements";
+export const HATCH_IMAGE = "logements-hachures";
+export const BUILDINGS_FILL = "batiments-fond";
+export const BUILDINGS_HATCH = "batiments-hachures";
+export const TERRITORIES_FILL = "territoires-fond";
+/** Couches qui répondent au toucher d'un bâtiment. */
+export const BUILDING_TARGETS = [BUILDINGS_FILL, BUILDINGS_HATCH];
+
+const PHOTOS = "photos-ign";
+/** Photographies aériennes de l'IGN : tuiles images, jusqu'au zoom 19. */
+const PHOTOS_URL =
+  "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
+const GLYPHS_URL =
+  "https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/{fontstack}/{range}.pbf";
+const FONT = ["Source Sans Pro Bold"];
+const OUTLINE_COLOR = "#1d4ed8";
+
+const category: ExpressionSpecification = ["get", "category"];
+const colors = [
+  "match",
+  category,
+  ...Object.entries(HOUSING_MAP_CATEGORIES).flatMap(([key, { color }]) => [
+    key,
+    color,
+  ]),
+  "#9ca3af",
+] as unknown as ExpressionSpecification;
+const letters = [
+  "match",
+  category,
+  ...Object.entries(HOUSING_MAP_CATEGORIES).flatMap(([key, { letter }]) =>
+    letter ? [key, letter] : []
+  ),
+  "",
+] as unknown as ExpressionSpecification;
+/** Plus c'est sûr, plus c'est plein. */
+const reliabilityOpacity: ExpressionSpecification = [
+  "match",
+  ["get", "reliability"],
+  "HIGH",
+  0.75,
+  "MEDIUM",
+  0.55,
+  "LOW",
+  0.4,
+  0.35,
+];
+const lineWidth: ExpressionSpecification = [
+  "case",
+  ["==", ["get", "corrected"], true],
+  3.5,
+  1.2,
+];
+const uncertain: ExpressionSpecification = [
+  "in",
+  ["get", "reliability"],
+  ["literal", ["MEDIUM", "LOW"]],
+];
+
+interface HousingLayer {
+  /** Case de la légende qui la montre ou la cache. */
+  group: HousingMapLayer;
+  /** Filtrée par la légende et par les filtres de la page. */
+  filter?: FilterSpecification;
+  layer: LayerSpecification;
+}
+
+/** Couches de TMS, de la plus basse à la plus haute. */
+export function housingLayers(minZoom: number): HousingLayer[] {
+  const buildings = {
+    source: "batiments",
+    "source-layer": "batiments",
+    minzoom: minZoom,
+  };
+  return [
+    {
+      group: "OUTLINES",
+      layer: {
+        id: TERRITORIES_FILL,
+        type: "fill",
+        source: "territoires",
+        paint: {
+          "fill-color": [
+            "case",
+            ["get", "business"],
+            "#6b7280",
+            [">", ["get", "pending"], 0],
+            "#f59e0b",
+            "#3b82f6",
+          ],
+          // Vue large : les territoires où il reste à faire ; de près, les bâtiments prennent le relais
+          "fill-opacity": ["step", ["zoom"], 0.3, minZoom, 0.05],
+        },
+      },
+    },
+    {
+      group: "BUILDINGS",
+      filter: ["!=", category, "UNKNOWN"],
+      layer: {
+        id: BUILDINGS_FILL,
+        type: "fill",
+        ...buildings,
+        paint: { "fill-color": colors, "fill-opacity": reliabilityOpacity },
+      },
+    },
+    {
+      group: "BUILDINGS",
+      filter: ["==", category, "UNKNOWN"],
+      layer: {
+        id: BUILDINGS_HATCH,
+        type: "fill",
+        ...buildings,
+        paint: { "fill-pattern": HATCH_IMAGE },
+      },
+    },
+    {
+      group: "BUILDINGS",
+      filter: ["has", "building"],
+      layer: {
+        id: "constructions-trait",
+        type: "line",
+        source: "batiments",
+        "source-layer": "constructions",
+        minzoom: 17,
+        paint: {
+          "line-color": "#111827",
+          "line-width": 0.7,
+          "line-opacity": 0.6,
+        },
+      },
+    },
+    {
+      group: "BUILDINGS",
+      filter: ["!", uncertain],
+      layer: {
+        id: "batiments-trait",
+        type: "line",
+        ...buildings,
+        paint: { "line-color": colors, "line-width": lineWidth },
+      },
+    },
+    {
+      group: "BUILDINGS",
+      filter: uncertain,
+      layer: {
+        id: "batiments-pointilles",
+        type: "line",
+        ...buildings,
+        paint: {
+          "line-color": colors,
+          "line-width": ["max", 2, lineWidth],
+          "line-dasharray": [2, 1.5],
+        },
+      },
+    },
+    {
+      group: "BLOCKS",
+      layer: {
+        id: "pates-trait",
+        type: "line",
+        source: "pates",
+        // De loin, ils se confondraient avec les territoires
+        minzoom: minZoom,
+        paint: {
+          "line-color": "#9333ea",
+          "line-width": 1.5,
+          "line-dasharray": [3, 2],
+        },
+      },
+    },
+    {
+      group: "OUTLINES",
+      layer: {
+        id: "territoires-trait",
+        type: "line",
+        source: "territoires",
+        paint: {
+          "line-color": ["case", ["get", "business"], "#4b5563", OUTLINE_COLOR],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.6, 15, 2.5],
+        },
+      },
+    },
+    {
+      group: "BUILDINGS",
+      filter: ["!=", letters, ""],
+      layer: {
+        id: "batiments-lettre",
+        type: "symbol",
+        ...buildings,
+        minzoom: 15,
+        layout: {
+          "text-field": letters,
+          "text-font": FONT,
+          "text-size": 13,
+        },
+        paint: {
+          "text-color": "#111827",
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 1.5,
+        },
+      },
+    },
+    {
+      group: "NAMES",
+      layer: {
+        id: "territoires-nom",
+        type: "symbol",
+        source: "noms",
+        minzoom: 12,
+        layout: {
+          "text-field": [
+            "step",
+            ["zoom"],
+            [
+              "case",
+              [">", ["get", "pending"], 0],
+              [
+                "concat",
+                ["get", "name"],
+                "\n",
+                ["get", "pending"],
+                " à traiter",
+              ],
+              ["get", "name"],
+            ],
+            minZoom,
+            ["get", "name"],
+          ],
+          "text-font": FONT,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 12, 10, 16, 15],
+        },
+        paint: {
+          "text-color": "#1e3a8a",
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 2,
+        },
+      },
+    },
+  ];
+}
+
+/** Contour du bâtiment choisi, au-dessus de tout et insensible aux filtres. */
+export const SELECTED_LAYER = "batiment-choisi";
+export const selectedFilter = (id: string | null): FilterSpecification => [
+  "==",
+  ["get", "id"],
+  id ?? "",
+];
+
+const insight = (name: string): FilterSpecification => [
+  "in",
+  name,
+  ["coalesce", ["get", "insights"], ""],
+];
+
+/** Filtre d'une couche de bâtiments : le sien, les états montrés par la légende et le filtre de la page. */
+export function buildingFilter(
+  own: FilterSpecification,
+  shown: readonly HousingMapCategory[],
+  filter: HousingFilter
+): FilterSpecification {
+  const conditions: unknown[] = [
+    own,
+    ["in", category, ["literal", [...shown]]],
+  ];
+  if (filter === "REVIEW") conditions.push(["==", category, "REVIEW"]);
+  else if (filter !== "ALL") conditions.push(insight(filter));
+  return ["all", ...conditions] as unknown as FilterSpecification;
+}
+
+function features(
+  territories: readonly HousingMapTerritory[],
+  geometry: (territory: HousingMapTerritory) => Feature["geometry"]
+): FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: territories.map((territory) => ({
+      type: "Feature",
+      properties: {
+        id: territory.id,
+        name: territory.name,
+        business: territory.business,
+        pending: territory.pending,
+      },
+      geometry: geometry(territory),
+    })),
+  };
+}
+
+/** Adresse des tuiles d'une version de l'estimation. */
+export const tileUrl = (version: string) =>
+  `${TILE_PROTOCOL}://{z}/{x}/{y}?version=${encodeURIComponent(version)}`;
+
+/** Adresse de l'API pour une tuile demandée par MapLibre. */
+export const tileApiUrl = (url: string) =>
+  url.replace(`${TILE_PROTOCOL}://`, "/api/logements/carte/tuiles/");
+
+/**
+ * Fond IGN (plan et photographies, un seul visible à la fois) et couches de TMS. Sans plan (injoignable), les
+ * photographies restent possibles.
+ */
+export function housingMapStyle(
+  plan: StyleSpecification | null,
+  themes: readonly PlanTheme[],
+  data: HousingMapData
+): StyleSpecification {
+  const base: StyleSpecification = plan
+    ? filterStyle(plan, themes)
+    : { version: 8, glyphs: GLYPHS_URL, sources: {}, layers: [] };
+  const { territories } = data;
+  return {
+    ...base,
+    sources: {
+      ...base.sources,
+      [PHOTOS]: {
+        type: "raster",
+        tiles: [PHOTOS_URL],
+        tileSize: 256,
+        maxzoom: 19,
+      },
+      batiments: {
+        type: "vector",
+        tiles: [tileUrl(data.version)],
+        minzoom: data.minZoom,
+        maxzoom: data.maxZoom,
+      },
+      territoires: {
+        type: "geojson",
+        data: features(territories, ({ geometry }) => geometry),
+      },
+      pates: {
+        type: "geojson",
+        data: features(territories, ({ blocks }) => blocks),
+      },
+      noms: {
+        type: "geojson",
+        data: features(territories, ({ label }) => ({
+          type: "Point",
+          coordinates: label,
+        })),
+      },
+    },
+    layers: [
+      {
+        id: PHOTOS,
+        type: "raster",
+        source: PHOTOS,
+        layout: { visibility: "none" },
+      },
+      ...base.layers,
+      ...housingLayers(data.minZoom).map(
+        ({ layer, filter }) =>
+          (filter ? { ...layer, filter } : layer) as LayerSpecification
+      ),
+      {
+        id: SELECTED_LAYER,
+        type: "line",
+        source: "batiments",
+        "source-layer": "batiments",
+        filter: selectedFilter(null),
+        paint: { "line-color": "#111827", "line-width": 3 },
+      },
+    ],
+  };
+}
+
+/**
+ * Couches du fond à montrer ou cacher. Sur les photographies, les noms de rue du plan restent : on ne se repère pas
+ * sans eux.
+ */
+export function backgroundVisibility(
+  style: StyleSpecification,
+  background: HousingMapBackground
+): { id: string; visible: boolean }[] {
+  return style.layers
+    .filter(
+      (layer) =>
+        layer.id === PHOTOS || ("source" in layer && layer.source in PLAN)
+    )
+    .map((layer) => ({
+      id: layer.id,
+      visible:
+        layer.id === PHOTOS
+          ? background === "PHOTOS"
+          : layer.layout?.visibility !== "none" &&
+            (background === "PLAN" ||
+              ("source-layer" in layer &&
+                layer["source-layer"] === STREET_NAMES_SOURCE)),
+    }));
+}
+const PLAN = { plan_ign: true };
+
+/** Emprise d'une géométrie de territoire. */
+export function boundsOf(geometry: HousingMapTerritory["geometry"]): MapBounds {
+  const points = (
+    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates
+  ).flatMap((polygon) => polygon[0]);
+  return boundsOfPoints(points);
+}
+
+export function boundsOfPoints(points: number[][]): MapBounds {
+  return points.reduce<MapBounds>(
+    ([west, south, east, north], [x, y]) => [
+      Math.min(west, x),
+      Math.min(south, y),
+      Math.max(east, x),
+      Math.max(north, y),
+    ],
+    [Infinity, Infinity, -Infinity, -Infinity]
+  );
+}
+
+/** Motif des bâtiments au nombre inconnu : hachures grises sur fond clair, 8 pixels de côté. */
+export function hatchImage() {
+  const size = 8;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const stroke = (x + y) % size < 2;
+      data.set(
+        stroke ? [75, 85, 99, 230] : [229, 231, 235, 130],
+        (y * size + x) * 4
+      );
+    }
+  return { width: size, height: size, data };
+}

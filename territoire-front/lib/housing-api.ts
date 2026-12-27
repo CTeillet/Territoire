@@ -10,6 +10,7 @@ import {
   HousingSourceStatus,
 } from "@/models/housing";
 import { apiErrorMessage } from "@/utils/api-error";
+import { HousingMapData, HousingMapPlace } from "@/models/housing-map";
 import { apiRequest } from "@/utils/api-request";
 import { authFetch } from "@/utils/auth-fetch";
 
@@ -111,6 +112,22 @@ export const moveHousingCorrection = (correctionId: string, groupId: string) =>
     `${API_URL}/corrections/${correctionId}/rattachement`,
     { method: "POST", body: JSON.stringify({ groupId }) },
     "Impossible de rattacher la correction"
+  );
+
+/** Carte des bâtiments : version, contours et nombre de bâtiments par état. */
+export const fetchHousingMap = () =>
+  apiRequest<HousingMapData>(
+    `${API_URL}/carte`,
+    {},
+    "Impossible de charger la carte des bâtiments"
+  );
+
+/** Adresses de bâtiments contenant ce texte, vingt au plus. */
+export const searchHousingMap = (text: string) =>
+  apiRequest<HousingMapPlace[]>(
+    `${API_URL}/carte/recherche?texte=${encodeURIComponent(text)}`,
+    {},
+    "La recherche d'adresse a échoué"
   );
 
 /** Les quatre sources de données, chargées ou non. */

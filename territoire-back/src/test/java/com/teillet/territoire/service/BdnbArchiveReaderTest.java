@@ -70,6 +70,41 @@ class BdnbArchiveReaderTest {
 		assertEquals(4, report.extent().split(",").length);
 	}
 
+	@Test
+	void constructionsKeepTheirHeight() throws IOException {
+		archive.edit("batiment_construction", csv -> {
+			List<String> lines = new ArrayList<>(csv.lines().toList());
+			List<String> header = List.of(lines.getFirst().split(";"));
+			int height = header.indexOf("hauteur");
+			int fictive = header.indexOf("fictive_hauteur_cstr");
+			replace(lines, 1, height, "12.5");
+			replace(lines, 1, fictive, "0");
+			replace(lines, 2, height, "5");
+			replace(lines, 2, fictive, "1");
+			replace(lines, 3, height, "");
+			replace(lines, 4, height, "0");
+			replace(lines, 5, height, "9999");
+			return String.join("\n", lines) + "\n";
+		});
+
+		read();
+
+		assertEquals(12.5, sink.constructions.get(0).height());
+		assertFalse(sink.constructions.get(0).fictiveHeight());
+		assertEquals(5, sink.constructions.get(1).height());
+		assertTrue(sink.constructions.get(1).fictiveHeight());
+		assertEquals(26, sink.constructions.size(), "une hauteur inconnue n'écarte pas la construction");
+		for (int index = 2; index < 5; index++) {
+			assertNull(sink.constructions.get(index).height());
+		}
+	}
+
+	private static void replace(List<String> lines, int line, int column, String value) {
+		String[] cells = lines.get(line).split(";", -1);
+		cells[column] = value;
+		lines.set(line, String.join(";", cells));
+	}
+
 	/** Zéro, fiche absente et valeur vide sont trois états : seuls des zéros écrits dans la source valent zéro. */
 	@Test
 	void zeroMissingRecordAndEmptyValueStayDistinct() throws IOException {

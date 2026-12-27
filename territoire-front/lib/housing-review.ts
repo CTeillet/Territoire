@@ -6,6 +6,8 @@
 const STORAGE_KEY = "housing-review";
 
 export interface HousingReviewState {
+  /** Liste ou carte. */
+  view?: string;
   category: string;
   filter: string;
   search: string;

@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, MaplibreGL } from "leaflet";
 import { TileLayer, useMap } from "react-leaflet";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { filterStyle, IGN_ATTRIBUTION, loadIgnStyle } from "@/lib/ign-plan";
+import {
+  filterStyle,
+  hasWebGL,
+  IGN_ATTRIBUTION,
+  loadIgnStyle,
+} from "@/lib/ign-plan";
 import { useMapThemes } from "@/lib/map-themes";
 import { MapView } from "@/models/map-view";
 import { PlanTheme } from "@/models/plan-theme";
@@ -12,16 +17,6 @@ import { PlanTheme } from "@/models/plan-theme";
 /** Fond de secours : vieux téléphone sans WebGL, ou plan IGN injoignable. */
 const OSM_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION = "&copy; OpenStreetMap contributors";
-
-/** MapLibre dessine le plan en WebGL : sans lui (vieux appareil, tests), on garde le fond OpenStreetMap. */
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Appelle ready une fois la carte Leaflet dotée d'une taille : MapLibre ne sait pas dessiner une carte de 0 pixel
@@ -57,7 +52,7 @@ function whenSized(map: LeafletMap, ready: () => void): () => void {
 export function IgnBaseLayer({ themes }: { themes: readonly PlanTheme[] }) {
   const map = useMap();
   const [layer, setLayer] = useState<MaplibreGL | null>(null);
-  // Carte rendue côté navigateur seulement (chargée sans rendu serveur) : document existe
+  // Sans WebGL, le fond OpenStreetMap. Carte rendue côté navigateur seulement (chargée sans rendu serveur) : document existe
   const [webgl] = useState(hasWebGL);
   const [failed, setFailed] = useState(false);
   // Thèmes du style posé : la création en pose un, un changement en pose un autre

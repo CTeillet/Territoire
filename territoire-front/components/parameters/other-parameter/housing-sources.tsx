@@ -8,7 +8,7 @@ import { HOUSING_SOURCE_STATE, HousingSourceStatus } from "@/models/housing";
 
 const HELP = {
   OUTDATED:
-    "Chargée par une ancienne version : recharger le même fichier et l'activer pour avoir le détail des constructions.",
+    "Chargée par une ancienne version : recharger le même fichier et l'activer pour avoir le détail et la hauteur des constructions.",
   LOADED: "Chargée mais pas activée : ses données ne sont pas utilisées.",
 };
 

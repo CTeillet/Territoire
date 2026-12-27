@@ -88,6 +88,7 @@ class HousingImportIntegrationTest {
 		assertEquals(result.report().links(), count("housing_group_address"));
 		assertEquals(result.report().addresses(), count("housing_address"));
 		assertEquals(26, count("housing_construction"));
+		assertEquals(26, jdbc.queryForObject("SELECT count(*) FROM housing_construction WHERE height > 0 AND fictive_height IS NOT NULL", Integer.class));
 		assertEquals(26, count("housing_construction_ign"));
 		assertTrue(count("housing_construction_address") > 20);
 		assertEquals(result.report().addresses(), count("housing_address_match"));
