@@ -47,6 +47,28 @@ export interface HousingBalance {
   territories: TerritoryBalance[];
 }
 
+/** Ce que l'écran a calculé, à écrire tel quel dans le classeur (cf. HousingBalanceExportDto). */
+export interface HousingBalanceExport {
+  /** Calcul affiché : l'export est refusé s'il n'est plus le bon. */
+  computedAt: string;
+  /** Vide pour toutes. */
+  commune: string;
+  target: number | null;
+  smallPercent: number;
+  largePercent: number;
+  /** Simulation sur toute la commune, et pas seulement les territoires actuels. */
+  wholeCommune: boolean;
+  filters: { label: string; value: string }[];
+  statistics: { label: string; value: number }[];
+  territories: {
+    id: string;
+    /** Catégorie, ou pourquoi il n'est pas classé. */
+    ranking: string;
+    included: boolean;
+    reference: number | null;
+  }[];
+}
+
 export const HOUSING_BALANCE_ITEM: Record<
   HousingBalanceItem,
   { label: string; help: string }
@@ -113,15 +135,42 @@ export type BalanceCategory =
 /** Du bleu (petit) au rouge (grand), gris au milieu ; hachures quand le nombre n'est pas sûr. */
 export const BALANCE_CATEGORY: Record<
   BalanceCategory,
-  { label: string; mark: string }
+  {
+    label: string;
+    mark: string;
+    /** Sur la carte, dont le fond reste clair. */
+    color: string;
+  }
 > = {
-  VERY_SMALL: { label: "Très petit", mark: "bg-[#1d5fb8] dark:bg-[#5b9bf0]" },
-  SMALL: { label: "Petit", mark: "bg-[#86b3ec] dark:bg-[#35639f]" },
-  BALANCED: { label: "Équilibré", mark: "bg-[#bdbdbd] dark:bg-[#6b6b6b]" },
-  LARGE: { label: "Grand", mark: "bg-[#f0968f] dark:bg-[#a04742]" },
-  VERY_LARGE: { label: "Très grand", mark: "bg-[#c22f33] dark:bg-[#f0706c]" },
+  VERY_SMALL: {
+    label: "Très petit",
+    mark: "bg-[#1d5fb8] dark:bg-[#5b9bf0]",
+    color: "#1d5fb8",
+  },
+  SMALL: {
+    label: "Petit",
+    mark: "bg-[#86b3ec] dark:bg-[#35639f]",
+    color: "#86b3ec",
+  },
+  BALANCED: {
+    label: "Équilibré",
+    mark: "bg-[#bdbdbd] dark:bg-[#6b6b6b]",
+    color: "#bdbdbd",
+  },
+  LARGE: {
+    label: "Grand",
+    mark: "bg-[#f0968f] dark:bg-[#a04742]",
+    color: "#f0968f",
+  },
+  VERY_LARGE: {
+    label: "Très grand",
+    mark: "bg-[#c22f33] dark:bg-[#f0706c]",
+    color: "#c22f33",
+  },
   TO_CONFIRM: {
     label: "À confirmer",
     mark: "bg-[repeating-linear-gradient(45deg,#86b3ec_0_2px,transparent_2px_5px)]",
+    // Comme « petit », dont seules les hachures le distinguent : un petit n'est jamais hachuré
+    color: "#86b3ec",
   },
 };

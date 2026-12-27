@@ -10,7 +10,9 @@ import {
   rankTerritories,
   readBalance,
   saveBalance,
+  simulateCommunes,
   sumCommunes,
+  sumSimulation,
 } from "@/lib/housing-balance";
 import {
   balanceList,
@@ -180,6 +182,61 @@ describe("Statistiques", () => {
   });
 });
 
+describe("Simulation", () => {
+  const items = {
+    ASSIGNED: { buildings: 9, housing: 100 },
+    TO_DISTRIBUTE: { buildings: 1, housing: 45 },
+    OVERFLOW: { buildings: 1, housing: 7 },
+    OUTSIDE: { buildings: 1, housing: 20 },
+    BUSINESS: { buildings: 1, housing: 500 },
+    EXCLUDED: { buildings: 1, housing: 500 },
+    UNKNOWN: { buildings: 2, housing: 0 },
+  };
+  const communes = [
+    communeBalance("Juvisy", items),
+    communeBalance("Athis", { ASSIGNED: { buildings: 1, housing: 80 } }),
+    communeBalance("Commune 91687", { OUTSIDE: { buildings: 1, housing: 9 } }),
+  ];
+  const territories = [
+    territoryBalance(60),
+    territoryBalance(40),
+    territoryBalance(80, { city: "Athis" }),
+  ];
+
+  it("divise les logements des territoires par l'objectif", () => {
+    const rows = simulateCommunes(
+      communes,
+      territories,
+      50,
+      "TERRITORIES",
+      limits
+    );
+    // 152 logements : 3,04 territoires de 50, 2,53 de 60, 3,8 de 40
+    expect(rows[0]).toEqual({
+      name: "Juvisy",
+      housing: 152,
+      minimum: false,
+      current: 2,
+      needed: 4,
+      low: 3,
+      high: 4,
+    });
+    expect(rows.map(({ name }) => name)).toEqual(["Juvisy", "Athis"]);
+    expect(sumSimulation(rows)).toMatchObject({
+      housing: 232,
+      current: 3,
+      needed: 6,
+    });
+  });
+
+  it("peut compter toute la commune, nombres inconnus signalés", () => {
+    const rows = simulateCommunes(communes, territories, 86, "COMMUNE", limits);
+    // 172 logements : exactement deux territoires de 86
+    expect(rows[0]).toMatchObject({ housing: 172, minimum: true, needed: 2 });
+    expect(rows[2]).toMatchObject({ name: "Commune 91687", current: 0 });
+  });
+});
+
 describe("Listes derrière les chiffres", () => {
   const territories = [30, 10, 200, 100].map((n) => territoryBalance(n));
   const ranked = toTarget([
@@ -222,6 +279,12 @@ describe("Listes derrière les chiffres", () => {
     ).toBe("Paray-Vieille-Poste");
   });
 
+  it("donne tous les territoires d'une commune, même filtrés", () => {
+    const shown = ranked.filter(({ territory }) => territory.name === "T-10");
+    const list = balanceList.city("Juvisy");
+    expect(territoryList(list, shown, bins, ranked)?.items).toHaveLength(5);
+  });
+
   it("ignore un nom inconnu", () => {
     for (const list of ["autre", "categorie-X", "tranche-7", "repere-x"])
       expect(territoryList(list, ranked, bins)).toBeNull();
@@ -238,6 +301,8 @@ describe("Adresse du bilan", () => {
       mode: "STRICT",
       reference: "TARGET",
       target: 80,
+      perimeter: "COMMUNE",
+      selected: "t1",
       list: "poste-OUTSIDE",
       search: "rue",
       page: 2,

@@ -46,8 +46,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Droits et adresses de l'API ; le calcul est testé sur PostGIS (HousingEstimateIntegrationTest), pas sur H2. */
 @SpringBootTest
@@ -123,6 +122,30 @@ class HousingControllerIntegrationTest {
 		mockMvc.perform(get("/api/logements/bilan/batiments?poste=OUTSIDE&commune=Juvisy&page=1")).andExpect(status().isOk())
 				.andExpect(jsonPath("$.total").value(70));
 		mockMvc.perform(get("/api/logements/bilan/batiments?poste=AUTRE")).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	@WithMockUser(roles = "SUPERVISEUR")
+	void balanceIsExportedToExcel() throws Exception {
+		String body = "{\"computedAt\":\"2026-12-27T10:00:00.123456789Z\",\"commune\":\"\",\"target\":%s,\"smallPercent\":80,\"largePercent\":120,"
+				+ "\"wholeCommune\":false,\"filters\":[],\"statistics\":[],\"territories\":[]}";
+		when(housingBalanceService.export(any())).thenReturn(new byte[]{1, 2});
+		mockMvc.perform(post("/api/logements/bilan/export").contentType(MediaType.APPLICATION_JSON).content(body.formatted("80")))
+				.andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1, 2}))
+				.andExpect(header().string("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+		mockMvc.perform(post("/api/logements/bilan/export").contentType(MediaType.APPLICATION_JSON).content(body.formatted("0")))
+				.andExpect(status().isBadRequest());
+		when(housingBalanceService.export(any())).thenThrow(new IllegalStateException("rechargez la page"));
+		mockMvc.perform(post("/api/logements/bilan/export").accept(MediaType.ALL).contentType(MediaType.APPLICATION_JSON).content(body.formatted("null")))
+				.andExpect(status().isConflict());
+	}
+
+	@Test
+	@WithMockUser(roles = "GESTIONNAIRE")
+	void balanceExportIsRefusedToManagers() throws Exception {
+		mockMvc.perform(post("/api/logements/bilan/export").contentType(MediaType.APPLICATION_JSON).content("{\"computedAt\":\"2026-12-27T10:00:00Z\","
+				+ "\"commune\":\"\",\"smallPercent\":80,\"largePercent\":120,\"filters\":[],\"statistics\":[],\"territories\":[]}"))
+				.andExpect(status().isForbidden());
 	}
 
 	@Test

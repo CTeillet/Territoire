@@ -2,22 +2,28 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, FileDown } from "lucide-react";
+import { toast } from "sonner";
 import { BalanceCategories } from "@/components/housing/balance/balance-categories";
 import { BalanceComparison } from "@/components/housing/balance/balance-comparison";
 import { BalanceDistribution } from "@/components/housing/balance/balance-distribution";
+import { balanceExport } from "@/components/housing/balance/balance-export";
 import { BalanceHousing } from "@/components/housing/balance/balance-housing";
 import { BalanceListDialog } from "@/components/housing/balance/balance-list-dialog";
 import { territoryList } from "@/components/housing/balance/balance-lists";
+import { BalanceMap } from "@/components/housing/balance/balance-map";
 import { BalanceRanking } from "@/components/housing/balance/balance-ranking";
+import { BalanceSimulation } from "@/components/housing/balance/balance-simulation";
+import { BalanceTarget } from "@/components/housing/balance/balance-target";
 import { Notice } from "@/components/shared/notice";
 import { EmptyState, LoadingState } from "@/components/shared/page-layout";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { fetchHousingBalance } from "@/lib/housing-api";
+import { downloadFile, safeFileName } from "@/lib/file-share";
+import { exportHousingBalance, fetchHousingBalance } from "@/lib/housing-api";
 import {
   BalanceState,
   balanceStats,
@@ -87,7 +93,20 @@ export function HousingBalance({
   const city = cities.includes(state.city) ? state.city : "";
   const { type, mode, reference, list } = state;
   const target = state.target ?? balance?.settings.target ?? null;
-  const ranked = useMemo(
+  // Texte en cours de saisie, partagé par les deux champs ; null tant que l'on n'y a pas touché
+  const [targetText, setTargetText] = useState<string | null>(null);
+  const targetInput = (id: string) => (
+    <BalanceTarget
+      id={id}
+      text={targetText ?? String(target ?? "")}
+      saved={balance?.settings.target ?? null}
+      onChange={(text) => {
+        setTargetText(text);
+        change({ target: parseTarget(text) });
+      }}
+    />
+  );
+  const rankedAll = useMemo(
     () =>
       balance
         ? rankTerritories(
@@ -96,13 +115,18 @@ export function HousingBalance({
             reference,
             target,
             balance.settings
-          ).filter(
-            ({ territory }) =>
-              (!city || territory.city === city) &&
-              (!type || territory.type === type)
           )
         : [],
-    [balance, mode, reference, target, city, type]
+    [balance, mode, reference, target]
+  );
+  const ranked = useMemo(
+    () =>
+      rankedAll.filter(
+        ({ territory }) =>
+          (!city || territory.city === city) &&
+          (!type || territory.type === type)
+      ),
+    [rankedAll, city, type]
   );
   const included = useMemo(
     () => ranked.filter((item) => item.included).map((item) => item.territory),
@@ -110,6 +134,25 @@ export function HousingBalance({
   );
   const stats = useMemo(() => balanceStats(included), [included]);
   const bins = useMemo(() => histogram(included), [included]);
+
+  const [exporting, setExporting] = useState(false);
+  const exportExcel = async () => {
+    if (!balance) return;
+    setExporting(true);
+    try {
+      const blob = await exportHousingBalance(
+        balanceExport(balance, { ...state, city }, target, ranked, stats)
+      );
+      const day = new Date().toLocaleDateString("sv-SE");
+      downloadFile(
+        new File([blob], safeFileName(`bilan logements ${city} ${day}`, "xlsx"))
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const open = (next: string) => change({ list: next, search: "", page: 0 });
   const onPage = useCallback(
@@ -130,6 +173,9 @@ export function HousingBalance({
     );
   if (!balance) return <LoadingState message="Calcul du bilan..." />;
 
+  const communes = balance.communes.filter(
+    ({ name }) => !city || name === city
+  );
   const minimums = included.filter(isMinimum).length;
   const share = ranked.length
     ? Math.round((100 * included.length) / ranked.length)
@@ -186,13 +232,7 @@ export function HousingBalance({
               )}
             </NativeSelect>
           </div>
-          {reference === "TARGET" && (
-            <TargetInput
-              value={target}
-              saved={balance.settings.target}
-              onChange={(value) => change({ target: value })}
-            />
-          )}
+          {reference === "TARGET" && targetInput("balance-target")}
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">Territoires retenus</span>
             <Tabs
@@ -205,13 +245,20 @@ export function HousingBalance({
               </TabsList>
             </Tabs>
           </div>
+          <div className="flex items-end">
+            <Button
+              variant="outline"
+              disabled={exporting}
+              onClick={exportExcel}
+            >
+              <FileDown aria-hidden="true" />
+              {exporting ? "Export en cours..." : "Exporter en Excel"}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
-      <BalanceHousing
-        communes={balance.communes.filter(({ name }) => !city || name === city)}
-        onOpen={open}
-      />
+      <BalanceHousing communes={communes} onOpen={open} />
 
       <Notice tone={minimums > 0 ? "warning" : "info"}>
         <strong>
@@ -236,6 +283,11 @@ export function HousingBalance({
         limits={balance.settings}
         onOpen={open}
       />
+      <BalanceMap
+        ranked={ranked}
+        selectedId={state.selected}
+        onSelect={(selected) => change({ selected })}
+      />
       {stats ? (
         <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
           <BalanceDistribution bins={bins} stats={stats} onOpen={open} />
@@ -256,9 +308,20 @@ export function HousingBalance({
         />
       )}
 
+      <BalanceSimulation
+        communes={communes}
+        territories={balance.territories}
+        target={target}
+        targetInput={targetInput("simulation-target")}
+        perimeter={state.perimeter}
+        limits={balance.settings}
+        onPerimeter={(perimeter) => change({ perimeter })}
+        onOpen={open}
+      />
+
       <BalanceListDialog
         list={list}
-        territories={list ? territoryList(list, ranked, bins) : null}
+        territories={list ? territoryList(list, ranked, bins, rankedAll) : null}
         city={city}
         search={state.search}
         page={state.page}
@@ -268,44 +331,5 @@ export function HousingBalance({
         onClose={() => change({ list: null, search: "", page: 0 })}
       />
     </>
-  );
-}
-
-/** Objectif essayé à l'écran, sans changer celui des réglages. */
-function TargetInput({
-  value,
-  saved,
-  onChange,
-}: {
-  value: number | null;
-  saved: number | null;
-  onChange: (value: number | null) => void;
-}) {
-  const [text, setText] = useState(value === null ? "" : String(value));
-  const invalid = text !== "" && parseTarget(text) === null;
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor="balance-target">Objectif (logements)</Label>
-      <Input
-        id="balance-target"
-        type="number"
-        min={1}
-        max={10000}
-        value={text}
-        aria-invalid={invalid}
-        aria-describedby="balance-target-help"
-        onChange={(e) => {
-          setText(e.target.value);
-          onChange(parseTarget(e.target.value));
-        }}
-      />
-      <p id="balance-target-help" className="text-xs text-muted-foreground">
-        {invalid
-          ? "Un nombre entier de 1 à 10 000."
-          : saved === null
-            ? "Essai, à fixer dans Paramètres > Réglages."
-            : `Essai : l'objectif réglé est ${saved}.`}
-      </p>
-    </div>
   );
 }

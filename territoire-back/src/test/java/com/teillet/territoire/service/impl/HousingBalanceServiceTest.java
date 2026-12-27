@@ -3,6 +3,10 @@ package com.teillet.territoire.service.impl;
 import com.teillet.territoire.dto.HousingBalanceDto;
 import com.teillet.territoire.dto.HousingBalanceDto.CommuneBalanceDto;
 import com.teillet.territoire.dto.HousingBalanceDto.TallyDto;
+import com.teillet.territoire.dto.HousingBalanceExportDto;
+import com.teillet.territoire.dto.HousingBalanceExportDto.FigureDto;
+import com.teillet.territoire.dto.HousingBalanceExportDto.FilterDto;
+import com.teillet.territoire.dto.HousingBalanceExportDto.RankingDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.enums.HousingBalanceItem;
@@ -22,9 +26,15 @@ import com.teillet.territoire.repository.HousingBalanceRepository;
 import com.teillet.territoire.repository.HousingBalanceRepository.CommuneBuildings;
 import com.teillet.territoire.service.IHousingEstimateService;
 import com.teillet.territoire.service.ISettingService;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,7 +43,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 import static com.teillet.territoire.enums.HousingBalanceItem.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -183,6 +195,84 @@ class HousingBalanceServiceTest {
 		assertEquals(1, service.getBuildings(ASSIGNED, "Juvisy", " rue ", 0).total());
 		assertEquals(0, service.getBuildings(OVERFLOW, "", "", 0).total());
 		verify(repository, times(1)).findBuildings(any());
+	}
+
+	private byte[] export(HousingBalanceDto balance, String commune, Integer target, boolean whole) {
+		return service.export(new HousingBalanceExportDto(balance.computedAt(), commune, target, 80, 120, whole,
+				List.of(new FilterDto("Commune", "=1+1")), List.of(new FigureDto("Moyenne", 12.5)),
+				List.of(new RankingDto(A.id(), "Équilibré", true, 10.0), new RankingDto(B.id(), "Non classé : nombres inconnus", false, null),
+						new RankingDto(UUID.randomUUID(), "Petit", true, 10.0))));
+	}
+
+	private static Row find(Sheet sheet, String label) {
+		return StreamSupport.stream(sheet.spliterator(), false).filter(row -> row.getCell(0) != null
+				&& label.equals(row.getCell(0).getStringCellValue())).findFirst().orElseThrow(() -> new AssertionError(label));
+	}
+
+	private static List<Double> numbers(Row row, int from, int to) {
+		return IntStream.rangeClosed(from, to).mapToObj(column -> row.getCell(column).getNumericCellValue()).toList();
+	}
+
+	@Test
+	void workbookGivesTheFiguresOfTheScreen() throws IOException {
+		building("91326", "assigned", 100, Map.of(A, 100));
+		building("91326", "shared", 45, Map.of(A, 60, B, 40));
+		building("91326", "overflow", 7, Map.of(A, 50));
+		building("91326", "unknown", null, Map.of(B, 100));
+		building("91326", "far", 20, Map.of());
+		building("91326", "far-unknown", null, Map.of());
+		building("91027", "athis", 30, Map.of(C, 100));
+		HousingBalanceDto balance = balance();
+
+		try (XSSFWorkbook book = new XSSFWorkbook(new ByteArrayInputStream(export(balance, "", 50, false)))) {
+			assertEquals(List.of("Synthèse", "Communes", "Territoires", "Simulation", "Bâtiments à traiter"),
+					IntStream.range(0, 5).mapToObj(book::getSheetName).toList());
+			Sheet summary = book.getSheetAt(0);
+			assertEquals(CellType.STRING, find(summary, "Commune").getCell(1).getCellType(), "un texte, jamais une formule");
+			assertEquals(List.of(202.0, 5.0, 1.0), numbers(find(summary, "Total de référence"), 1, 3));
+			assertEquals(List.of(45.0, 1.0), numbers(find(summary, "À répartir"), 1, 2));
+			assertEquals(12.5, find(summary, "Moyenne").getCell(1).getNumericCellValue());
+
+			assertEquals(172.0, find(book.getSheetAt(1), "Juvisy").getCell(2).getNumericCellValue());
+			Sheet territories = book.getSheetAt(2);
+			assertEquals(2, territories.getLastRowNum(), "un territoire disparu n'y est pas");
+			assertEquals(10.0, find(territories, "A").getCell(7).getNumericCellValue());
+			assertNull(find(territories, "B").getCell(7));
+
+			// 152 logements : 3,04 territoires de 50, 2,53 de 60, 3,8 de 40
+			Sheet simulation = book.getSheetAt(3);
+			assertEquals(List.of(152.0, 2.0, 4.0, 3.0, 4.0, 2.0), numbers(find(simulation, "Juvisy"), 1, 6));
+			assertEquals(List.of(182.0, 3.0, 5.0, 4.0, 5.0, 2.0), numbers(find(simulation, "Total"), 1, 6));
+			assertTrue(find(simulation, "Juvisy").getCell(7).getStringCellValue().contains("1 bâtiment au"));
+
+			Sheet pending = book.getSheetAt(4);
+			assertEquals(List.of("shared", "overflow", "unknown"),
+					IntStream.rangeClosed(1, pending.getLastRowNum()).mapToObj(line -> pending.getRow(line).getCell(6).getStringCellValue()).toList());
+			assertNull(pending.getRow(3).getCell(3), "inconnu, pas zéro");
+		}
+	}
+
+	@Test
+	void workbookFollowsTheChosenCommuneAndPerimeter() throws IOException {
+		building("91326", "assigned", 100, Map.of(A, 100));
+		building("91326", "far", 20, Map.of());
+		building("91027", "athis", 30, Map.of(C, 60));
+		HousingBalanceDto balance = balance();
+		try (XSSFWorkbook book = new XSSFWorkbook(new ByteArrayInputStream(export(balance, "Juvisy", null, true)))) {
+			assertEquals(1, book.getSheetAt(1).getLastRowNum());
+			Row juvisy = find(book.getSheetAt(3), "Juvisy");
+			assertEquals(120.0, juvisy.getCell(1).getNumericCellValue());
+			assertEquals("", juvisy.getCell(3).getStringCellValue(), "sans objectif, rien à calculer");
+			assertEquals(0, book.getSheetAt(4).getLastRowNum());
+		}
+	}
+
+	@Test
+	void exportIsRefusedOnceTheEstimateHasChanged() {
+		building("91326", "assigned", 100, Map.of(A, 100));
+		HousingBalanceExportDto request = new HousingBalanceExportDto(Instant.EPOCH, "", null, 80, 120, false, List.of(), List.of(), List.of());
+		balance();
+		assertThrows(IllegalStateException.class, () -> service.export(request));
 	}
 
 	@Test

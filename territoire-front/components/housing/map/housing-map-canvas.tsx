@@ -13,12 +13,14 @@ import {
   boundsOfPoints,
   BUILDING_TARGETS,
   buildingFilter,
+  FLAT_MAP,
   HATCH_IMAGE,
   hatchImage,
   housingGeoJson,
   housingLayers,
   HousingMapEmphasis,
   housingMapStyle,
+  mapLocale,
   SELECTED_LAYER,
   selectedFilter,
   TERRITORIES_FILL,
@@ -27,7 +29,7 @@ import {
   tileApiUrl,
   tileUrl,
 } from "@/lib/housing-map";
-import { loadIgnStyle, MAP_MAX_ZOOM } from "@/lib/ign-plan";
+import { loadIgnStyle } from "@/lib/ign-plan";
 import { HousingFilter } from "@/models/housing";
 import {
   HousingMapBackground,
@@ -42,14 +44,6 @@ import {
 import { PlanTheme } from "@/models/plan-theme";
 import { authFetch } from "@/utils/auth-fetch";
 
-const ATTRIBUTION =
-  '&copy; <a href="https://www.ign.fr/">IGN</a> – BDNB, CSTB (Licence Ouverte 2.0)';
-const LOCALE = {
-  "NavigationControl.ZoomIn": "Zoomer",
-  "NavigationControl.ZoomOut": "Dézoomer",
-  "AttributionControl.ToggleAttribution": "Afficher les sources",
-  "Map.Title": "Carte des bâtiments",
-};
 /** Marge autour de ce que l'on cadre, en pixels. */
 const PADDING = 40;
 /** Largeur à partir de laquelle les panneaux encadrent la carte ; en dessous, la fiche est en bas. */
@@ -167,14 +161,8 @@ export default function HousingMapCanvas({
               bounds: boundsOfPoints(inService.map(({ label }) => label)),
               fitBoundsOptions: { padding: margins(container.current, false) },
             }))),
-        maxZoom: MAP_MAX_ZOOM,
-        // Vue à plat, nord en haut : à lever pour une vue en relief
-        maxPitch: 0,
-        pitchWithRotate: false,
-        dragRotate: false,
-        touchPitch: false,
-        attributionControl: { customAttribution: ATTRIBUTION },
-        locale: LOCALE,
+        ...FLAT_MAP,
+        locale: mapLocale("Carte des bâtiments"),
       });
       created = map;
       map.touchZoomRotate.disableRotation();
