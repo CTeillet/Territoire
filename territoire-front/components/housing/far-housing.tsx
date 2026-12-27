@@ -6,9 +6,39 @@ import { Button } from "@/components/ui/button";
 import { fetchFarHousing } from "@/lib/housing-api";
 import { HousingFarPage } from "@/models/housing";
 
-/** Bâtiments au-delà de la distance de détection, cherchés et paginés par le serveur : il y en a des milliers. */
+/** Bâtiments au-delà de la distance de détection. */
 export function FarHousing({ search }: { search: string }) {
-  const [request, setRequest] = useState({ search, page: 0 });
+  return (
+    <PagedHousing
+      search={search}
+      load={fetchFarHousing}
+      label="bâtiments éloignés"
+      emptyMessage="Aucun bâtiment éloigné."
+    />
+  );
+}
+
+/** Bâtiments cherchés et paginés par le serveur : il y en a des milliers. `load` ne doit pas changer à chaque rendu. */
+export function PagedHousing({
+  search,
+  load,
+  label,
+  emptyMessage,
+  initialPage = 0,
+  resumeId,
+  onPage,
+}: {
+  search: string;
+  load: (search: string, page: number) => Promise<HousingFarPage>;
+  /** Au pluriel, après leur nombre. */
+  label: string;
+  emptyMessage: string;
+  initialPage?: number;
+  /** Bâtiment à ramener à l'écran. */
+  resumeId?: string | null;
+  onPage?: (page: HousingFarPage) => void;
+}) {
+  const [request, setRequest] = useState({ search, page: initialPage });
   const [result, setResult] = useState<HousingFarPage | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,10 +56,11 @@ export function FarHousing({ search }: { search: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetchFarHousing(request.search, request.page)
+    load(request.search, request.page)
       .then((page) => {
         if (cancelled) return;
         setResult(page);
+        onPage?.(page);
         setError(null);
       })
       .catch((e: Error) => {
@@ -38,7 +69,7 @@ export function FarHousing({ search }: { search: string }) {
     return () => {
       cancelled = true;
     };
-  }, [request]);
+  }, [request, load, onPage]);
 
   if (error) {
     return (
@@ -56,12 +87,14 @@ export function FarHousing({ search }: { search: string }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground" aria-live="polite">
-        {result.total.toLocaleString("fr-FR")} bâtiments éloignés,{" "}
+        {result.total.toLocaleString("fr-FR")} {label},{" "}
         {result.totalHousing.toLocaleString("fr-FR")} logements
       </p>
       <HousingGroupList
+        key={`${request.search}-${result.page}`}
         groups={result.groups}
-        emptyMessage="Aucun bâtiment éloigné."
+        resumeId={resumeId}
+        emptyMessage={emptyMessage}
       />
       {pages > 1 && (
         <div className="flex items-center gap-3">

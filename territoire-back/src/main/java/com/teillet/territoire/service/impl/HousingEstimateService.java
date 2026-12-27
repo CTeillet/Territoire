@@ -119,6 +119,12 @@ public class HousingEstimateService implements IHousingEstimateService {
 	}
 
 	@Override
+	public List<HousingGroupDto> getGroups(Collection<String> ids) {
+		HousingEstimates estimates = getEstimates();
+		return toGroups(estimates, placements(estimates, ids));
+	}
+
+	@Override
 	public HousingControlDto getControl() {
 		return estimates().map(estimates -> {
 			List<HousingGroupDto> groups = toGroups(estimates, estimates.groups().values().stream()

@@ -627,7 +627,7 @@ class HousingCorrectionIntegrationTest {
 	}
 
 	private void configure(boolean enabled, int coveragePercent, int nearbyMeters) {
-		when(settings.getHousingSettings()).thenReturn(new HousingSettingsDto(enabled, coveragePercent, nearbyMeters));
+		when(settings.getHousingSettings()).thenReturn(HousingSettingsDto.builder().enabled(enabled).coveragePercent(coveragePercent).nearbyMeters(nearbyMeters).build());
 	}
 
 	private static void activate() {

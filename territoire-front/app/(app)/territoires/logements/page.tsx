@@ -2,7 +2,14 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Building2, List, MapIcon } from "lucide-react";
+import {
+  AlertTriangle,
+  Building2,
+  ChartColumn,
+  List,
+  MapIcon,
+} from "lucide-react";
+import { HousingBalance } from "@/components/housing/balance/housing-balance";
 import { FarHousing } from "@/components/housing/far-housing";
 import { HousingGroupList } from "@/components/housing/housing-group-list";
 import { HousingMap } from "@/components/housing/map/housing-map";
@@ -29,6 +36,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchHousingControl } from "@/lib/housing-api";
+import { BALANCE_VIEW } from "@/lib/housing-balance";
 import { housingMapTarget } from "@/lib/housing-map-state";
 import { filterBySearch } from "@/lib/search";
 import {
@@ -46,7 +54,8 @@ import {
 } from "@/models/housing";
 import { canManageSettings } from "@/models/role";
 
-type View = "list" | "map";
+type View = "list" | "map" | "balance";
+const VIEWS: View[] = ["list", "map", "balance"];
 type Category =
   "shared" | "overflow" | "nearby" | "business" | "corrected" | "review";
 
@@ -85,12 +94,31 @@ function HousingControlContent() {
   const params = useSearchParams();
   const [target, setTarget] = useState(() => housingMapTarget(params));
   useEffect(() => {
-    if (params.size > 0)
+    if (housingMapTarget(params))
       window.history.replaceState(null, "", window.location.pathname);
   }, [params]);
   const [view, setView] = useState<View>(
-    target || review?.view === "map" ? "map" : "list"
+    target
+      ? "map"
+      : params.get("vue") === BALANCE_VIEW
+        ? "balance"
+        : (VIEWS.find((value) => value === review?.view) ?? "list")
   );
+  /** Bâtiments affichés par le bilan, null s'il n'en a pas montré. */
+  const [balanceIds, setBalanceIds] = useState<string[] | null>(null);
+  // Même page, autre adresse : « Voir sur la carte » depuis le bilan, ou retour en arrière vers lui
+  const [handled, setHandled] = useState(params);
+  if (params !== handled) {
+    setHandled(params);
+    const asked = housingMapTarget(params);
+    if (asked) {
+      setTarget(asked);
+      setView("map");
+    } else if (params.get("vue") === BALANCE_VIEW) {
+      setTarget(null);
+      setView("balance");
+    }
+  }
   /** Bâtiments à parcourir sur la carte, null tant qu'elle ne les connaît pas. */
   const [queue, setQueue] = useState<string[] | null>(null);
   const [category, setCategory] = useState<Category>(
@@ -167,6 +195,17 @@ function HousingControlContent() {
   useEffect(() => {
     if (!control) return;
     const map = view === "map";
+    if (view === "balance") {
+      saveHousingReview({
+        view,
+        category,
+        filter,
+        search,
+        ids: balanceIds ?? review?.ids ?? [],
+        last: review?.last ?? null,
+      });
+      return;
+    }
     saveHousingReview({
       view,
       category,
@@ -176,7 +215,18 @@ function HousingControlContent() {
       ids: map ? (queue ?? review?.ids ?? []) : shown.map(({ id }) => id),
       last: map ? (queue ? null : (review?.last ?? null)) : resumeId,
     });
-  }, [control, view, category, filter, search, shown, resumeId, queue, review]);
+  }, [
+    control,
+    view,
+    category,
+    filter,
+    search,
+    shown,
+    resumeId,
+    queue,
+    balanceIds,
+    review,
+  ]);
 
   /** Un autre onglet, filtre ou recherche : la liste repart du début. */
   const change = (apply: () => void) => {
@@ -189,7 +239,7 @@ function HousingControlContent() {
   const header = (
     <PageHeader
       title="Contrôle des logements"
-      description="Bâtiments à vérifier, à répartir ou corrigés à la main"
+      description="Bâtiments à vérifier ou à répartir, et équilibre des territoires"
     />
   );
   if (error || !control) {
@@ -310,6 +360,8 @@ function HousingControlContent() {
           change(() => {
             setView(value as View);
             setTarget(null);
+            // Le bilan garde ses filtres dans l'adresse
+            window.history.replaceState(null, "", window.location.pathname);
           })
         }
         className="w-fit"
@@ -323,9 +375,21 @@ function HousingControlContent() {
             <MapIcon aria-hidden="true" />
             Carte
           </TabsTrigger>
+          <TabsTrigger value="balance">
+            <ChartColumn aria-hidden="true" />
+            Bilan
+          </TabsTrigger>
         </TabsList>
       </Tabs>
-      {view === "map" ? (
+      {view === "balance" ? (
+        <>
+          <HousingBalance
+            resumeId={review?.last ?? null}
+            onBuildings={setBalanceIds}
+          />
+          <HousingSource overview={overview} />
+        </>
+      ) : view === "map" ? (
         <>
           <HousingMap
             search={search}

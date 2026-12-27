@@ -824,6 +824,11 @@ describe("SettingsTab", () => {
         enabled: true,
         coveragePercent: 95,
         nearbyMeters: 25,
+        verySmallPercent: 50,
+        smallPercent: 80,
+        largePercent: 120,
+        veryLargePercent: 150,
+        target: null,
       },
       "GET /api/settings/late-reminder-message": jsonResponse(""),
       "GET /api/settings/recapitulatif-retards": {
