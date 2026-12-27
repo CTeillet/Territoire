@@ -7,7 +7,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum HousingSourceType {
-	BDNB("BDNB", 2, "Licence Ouverte 2.0 (Etalab) - BDNB, CSTB", "https://www.bdnb.io/download/"),
+	BDNB("BDNB", 3, "Licence Ouverte 2.0 (Etalab) - BDNB, CSTB", "https://www.bdnb.io/download/"),
 	IGN("IGN", 1, "Licence Ouverte 2.0 (Etalab) - BD TOPO, IGN", "https://data.geopf.fr/wfs/ows"),
 	ARCEP("Arcep", 1, "Licence Ouverte 2.0 (Etalab) - Ma connexion internet, Arcep", "https://www.data.gouv.fr/datasets/ma-connexion-internet"),
 	ENEDIS("Enedis", 1, "Licence Ouverte 2.0 (Etalab) - Consommation annuelle résidentielle par adresse, Enedis",

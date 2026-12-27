@@ -1,0 +1,214 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, waitFor } from "@testing-library/react";
+import HousingMapCanvas from "@/components/housing/map/housing-map-canvas";
+import { loadIgnStyle } from "@/lib/ign-plan";
+import { HOUSING_MAP_CATEGORIES } from "@/models/housing-map";
+import { authFetch } from "@/utils/auth-fetch";
+import { mapData } from "../mocks/housing-map";
+
+vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
+vi.mock("@/utils/auth-fetch", () => ({ authFetch: vi.fn() }));
+vi.mock("@/lib/ign-plan", async (original) => ({
+  ...(await original<typeof import("@/lib/ign-plan")>()),
+  loadIgnStyle: vi.fn(),
+}));
+
+type Handler = (event: unknown) => void;
+type Protocol = (
+  request: { url: string },
+  controller: AbortController
+) => Promise<{ data: ArrayBuffer }>;
+
+/** Carte sans WebGL : elle retient ce qu'on lui demande. */
+const maps = vi.hoisted(() => [] as FakeMap[]);
+const protocols = vi.hoisted(() => new Map<string, unknown>());
+interface FakeMap {
+  handlers: Record<string, Handler>;
+  under: { layers: string[]; properties: Record<string, unknown> }[];
+  zoom: number;
+  fitBounds: ReturnType<typeof vi.fn>;
+  setFilter: ReturnType<typeof vi.fn>;
+  setLayoutProperty: ReturnType<typeof vi.fn>;
+  addImage: ReturnType<typeof vi.fn>;
+  remove: ReturnType<typeof vi.fn>;
+}
+
+vi.mock("@/lib/maplibre", () => {
+  class Map implements FakeMap {
+    handlers: Record<string, Handler> = {};
+    under: FakeMap["under"] = [];
+    zoom = 12;
+    canvas = document.createElement("canvas");
+    touchZoomRotate = { disableRotation: vi.fn() };
+    keyboard = { disableRotation: vi.fn() };
+    addControl = vi.fn();
+    fitBounds = vi.fn();
+    setFilter = vi.fn();
+    setLayoutProperty = vi.fn();
+    addImage = vi.fn();
+    remove = vi.fn();
+    constructor(public options: { container: HTMLElement }) {
+      maps.push(this);
+    }
+    on(type: string, layer: string | Handler, handler?: Handler) {
+      this.handlers[handler ? `${type}:${layer}` : type] = (handler ??
+        layer) as Handler;
+    }
+    hasImage = () => false;
+    getLayer = () => ({});
+    getZoom = () => this.zoom;
+    getCanvas = () => this.canvas;
+    getContainer = () => this.options.container;
+    queryRenderedFeatures = (_: unknown, { layers }: { layers: string[] }) =>
+      this.under.filter((item) =>
+        item.layers.some((id) => layers.includes(id))
+      );
+  }
+  class Control {}
+  return {
+    default: {
+      Map,
+      NavigationControl: Control,
+      ScaleControl: Control,
+      addProtocol: (name: string, load: unknown) => protocols.set(name, load),
+    },
+  };
+});
+
+const props = {
+  data: mapData(),
+  themes: [],
+  background: "PLAN" as const,
+  layers: ["OUTLINES", "BUILDINGS", "BLOCKS", "NAMES"] as const,
+  categories: Object.keys(
+    HOUSING_MAP_CATEGORIES
+  ) as (keyof typeof HOUSING_MAP_CATEGORIES)[],
+  filter: "ALL" as const,
+  selectedId: null,
+  focus: null,
+  onSelect: vi.fn(),
+  onPlanError: vi.fn(),
+};
+
+async function open(
+  extra: Partial<Parameters<typeof HousingMapCanvas>[0]> = {}
+) {
+  const view = render(<HousingMapCanvas {...props} {...extra} />);
+  await waitFor(() => expect(maps).toHaveLength(1));
+  const map = maps[0];
+  map.handlers.load({});
+  await waitFor(() => expect(map.setFilter).toHaveBeenCalled());
+  return { map, ...view };
+}
+
+describe("Dessin de la carte des bâtiments", () => {
+  beforeEach(() => {
+    maps.length = 0;
+    vi.clearAllMocks();
+    vi.mocked(loadIgnStyle).mockResolvedValue({
+      version: 8,
+      sources: {},
+      layers: [],
+    });
+  });
+
+  it("donne le bâtiment touché, ou s'approche du territoire en vue large", async () => {
+    const { map } = await open();
+    map.under = [
+      { layers: ["territoires-fond"], properties: { id: "t1" } },
+      {
+        layers: ["batiments-fond"],
+        properties: { id: "b1", category: "UNKNOWN" },
+      },
+    ];
+    map.handlers.click({ point: {} });
+    expect(props.onSelect).toHaveBeenLastCalledWith({
+      id: "b1",
+      category: "UNKNOWN",
+      reliability: null,
+    });
+    expect(map.fitBounds).not.toHaveBeenCalled();
+
+    map.under.pop();
+    map.handlers.click({ point: {} });
+    expect(props.onSelect).toHaveBeenLastCalledWith(null);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+    // De près, toucher à côté d'un bâtiment ne déplace pas la carte
+    map.zoom = 16;
+    map.handlers.click({ point: {} });
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it("suit la légende, le fond, le bâtiment choisi et le cadrage sans se recréer", async () => {
+    const { map, rerender, unmount } = await open();
+    rerender(
+      <HousingMapCanvas
+        {...props}
+        background="PHOTOS"
+        layers={["OUTLINES"]}
+        categories={["COUNTED"]}
+        selectedId="b1"
+        focus={{ bounds: [1, 2, 3, 4] }}
+      />
+    );
+    expect(map.setLayoutProperty).toHaveBeenCalledWith(
+      "photos-ign",
+      "visibility",
+      "visible"
+    );
+    expect(map.setLayoutProperty).toHaveBeenCalledWith(
+      "pates-trait",
+      "visibility",
+      "none"
+    );
+    expect(JSON.stringify(map.setFilter.mock.calls)).toContain(
+      '["literal",["COUNTED"]]'
+    );
+    expect(map.setFilter).toHaveBeenLastCalledWith("batiment-choisi", [
+      "==",
+      ["get", "id"],
+      "b1",
+    ]);
+    expect(map.fitBounds).toHaveBeenCalledWith(
+      [1, 2, 3, 4],
+      expect.objectContaining({ maxZoom: 18 })
+    );
+    expect(maps).toHaveLength(1);
+    unmount();
+    expect(map.remove).toHaveBeenCalled();
+  });
+
+  it("charge les tuiles avec le jeton et signale un refus", async () => {
+    await open();
+    const load = protocols.get("logements") as Protocol;
+    const controller = new AbortController();
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response("tuile"));
+    const { data } = await load(
+      { url: "logements://14/1/2?version=v1" },
+      controller
+    );
+    expect(data.byteLength).toBe(5);
+    expect(authFetch).toHaveBeenCalledWith(
+      "/api/logements/carte/tuiles/14/1/2?version=v1",
+      { signal: controller.signal }
+    );
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      new Response(null, { status: 403 })
+    );
+    await expect(
+      load({ url: "logements://14/1/2" }, controller)
+    ).rejects.toThrow("403");
+  });
+
+  it("prévient quand le plan IGN est injoignable et fournit les hachures", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(loadIgnStyle).mockRejectedValue(new Error("hors ligne"));
+    const { map } = await open();
+    expect(props.onPlanError).toHaveBeenCalled();
+    map.handlers.styleimagemissing({ id: "autre" });
+    expect(map.addImage).not.toHaveBeenCalled();
+    map.handlers.styleimagemissing({ id: "logements-hachures" });
+    expect(map.addImage).toHaveBeenCalledTimes(1);
+  });
+});

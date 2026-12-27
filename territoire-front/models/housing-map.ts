@@ -1,0 +1,97 @@
+import type { MultiPolygon, Polygon } from "geojson";
+import type { HousingReliability } from "@/models/housing";
+
+/** État d'un bâtiment sur la carte, un seul par bâtiment (cf. HousingMapCategory). */
+export type HousingMapCategory =
+  | "COUNTED"
+  | "CORRECTED"
+  | "PROPOSAL"
+  | "TO_DISTRIBUTE"
+  | "CONTRADICTION"
+  | "REVIEW"
+  | "UNKNOWN"
+  | "NONE"
+  | "OUTSIDE";
+
+export interface HousingMapTerritory {
+  id: string;
+  name: string;
+  city: string;
+  business: boolean;
+  /** Bâtiments qui attendent une décision. */
+  pending: number;
+  /** Où écrire le nom : longitude, latitude. */
+  label: [number, number];
+  geometry: Polygon | MultiPolygon;
+  blocks: Polygon | MultiPolygon;
+}
+
+/** Ce qu'il faut pour ouvrir la carte (cf. HousingMapDto). */
+export interface HousingMapData {
+  version: string;
+  minZoom: number;
+  maxZoom: number;
+  counts: Partial<Record<HousingMapCategory, number>>;
+  territories: HousingMapTerritory[];
+}
+
+/** Ouest, sud, est, nord. */
+export type MapBounds = [number, number, number, number];
+
+/** Adresse trouvée (cf. HousingMapPlaceDto). */
+export interface HousingMapPlace {
+  buildingId: string;
+  label: string;
+  category: HousingMapCategory;
+  reliability: HousingReliability | null;
+  bounds: MapBounds;
+}
+
+/** Bâtiment choisi sur la carte ou dans la recherche. */
+export interface HousingMapSelection {
+  id: string;
+  category: HousingMapCategory;
+  reliability: HousingReliability | null;
+}
+
+/**
+ * États dans l'ordre de la légende. La couleur n'est jamais le seul repère : une lettre pour ceux qui attendent une
+ * décision, des hachures pour l'inconnu, un trait épais pour ce qui est corrigé à la main.
+ */
+export const HOUSING_MAP_CATEGORIES: Record<
+  HousingMapCategory,
+  { label: string; color: string; letter?: string }
+> = {
+  COUNTED: { label: "Compté", color: "#16a34a" },
+  CORRECTED: { label: "Corrigé à la main", color: "#15803d" },
+  PROPOSAL: { label: "Proposition à valider", color: "#0284c7", letter: "P" },
+  TO_DISTRIBUTE: {
+    label: "À répartir ou débord",
+    color: "#f59e0b",
+    letter: "R",
+  },
+  CONTRADICTION: { label: "Contradiction", color: "#dc2626", letter: "C" },
+  REVIEW: { label: "Correction à revoir", color: "#7c3aed", letter: "V" },
+  UNKNOWN: { label: "Nombre inconnu", color: "#6b7280" },
+  NONE: { label: "Sans logement", color: "#9ca3af" },
+  OUTSIDE: {
+    label: "Hors territoire ou zone d'activités",
+    color: "#9ca3af",
+  },
+};
+
+export type HousingMapLayer = "OUTLINES" | "BUILDINGS" | "BLOCKS" | "NAMES";
+
+export const HOUSING_MAP_LAYERS: Record<HousingMapLayer, string> = {
+  OUTLINES: "Contours des territoires",
+  BUILDINGS: "Bâtiments",
+  BLOCKS: "Limites des pâtés",
+  NAMES: "Noms des territoires",
+};
+
+export type HousingMapBackground = "PLAN" | "PHOTOS";
+
+export const HOUSING_MAP_BACKGROUNDS: Record<HousingMapBackground, string> = {
+  PLAN: "Plan IGN",
+  PHOTOS: "Photos aériennes",
+};

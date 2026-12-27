@@ -34,26 +34,10 @@ const position = (
     ? `à ${territory.distanceMeters} m`
     : positionText(territory);
 
-function HousingGroupItem({
-  group,
-  resumed,
-}: {
-  group: HousingGroup;
-  resumed: boolean;
-}) {
-  const ref = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    if (resumed) ref.current?.scrollIntoView?.({ block: "center" });
-  }, [resumed]);
+/** Ce qu'il faut savoir d'un bâtiment, avec le lien vers sa fiche. */
+export function HousingGroupSummary({ group }: { group: HousingGroup }) {
   return (
-    <li
-      ref={ref}
-      aria-current={resumed || undefined}
-      className={cn(
-        "flex flex-col gap-1 py-3 text-sm",
-        resumed && "-mx-2 rounded-md bg-muted px-2"
-      )}
-    >
+    <>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           {group.addresses.length > 0 ? (
@@ -105,6 +89,31 @@ function HousingGroupItem({
           .filter(Boolean)
           .join(" · ")}
       </p>
+    </>
+  );
+}
+
+function HousingGroupItem({
+  group,
+  resumed,
+}: {
+  group: HousingGroup;
+  resumed: boolean;
+}) {
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (resumed) ref.current?.scrollIntoView?.({ block: "center" });
+  }, [resumed]);
+  return (
+    <li
+      ref={ref}
+      aria-current={resumed || undefined}
+      className={cn(
+        "flex flex-col gap-1 py-3 text-sm",
+        resumed && "-mx-2 rounded-md bg-muted px-2"
+      )}
+    >
+      <HousingGroupSummary group={group} />
     </li>
   );
 }

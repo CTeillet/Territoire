@@ -1,0 +1,84 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { HousingGroupSummary } from "@/components/housing/housing-group-list";
+import { CategorySwatch } from "@/components/housing/map/housing-map-legend";
+import { Notice } from "@/components/shared/notice";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { fetchHousingGroup } from "@/lib/housing-api";
+import { HOUSING_RELIABILITY, HousingGroupDetail } from "@/models/housing";
+import {
+  HOUSING_MAP_CATEGORIES,
+  HousingMapSelection,
+} from "@/models/housing-map";
+
+/** Bâtiment choisi sur la carte. À monter avec l'identifiant du bâtiment pour clé. */
+export function HousingMapPanel({
+  selection,
+  onClose,
+}: {
+  selection: HousingMapSelection;
+  onClose: () => void;
+}) {
+  const { id, category, reliability } = selection;
+  const [detail, setDetail] = useState<HousingGroupDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchHousingGroup(id)
+      .then((result) => {
+        if (!cancelled) setDetail(result);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const constructions = detail?.breakdown.constructions.length ?? 0;
+  return (
+    <section aria-label="Bâtiment choisi" className="space-y-2 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 font-medium">
+          <CategorySwatch category={category} />
+          {HOUSING_MAP_CATEGORIES[category].label}
+          {reliability && (
+            <Badge variant={HOUSING_RELIABILITY[reliability].tone}>
+              {HOUSING_RELIABILITY[reliability].label}
+            </Badge>
+          )}
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-mt-2 -mr-2 shrink-0"
+          aria-label="Fermer"
+          onClick={onClose}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      {error ? (
+        <Notice tone="warning">{error}</Notice>
+      ) : detail ? (
+        <div className="flex flex-col gap-1">
+          <HousingGroupSummary group={detail.group} />
+          {constructions > 1 && (
+            <p className="text-xs text-muted-foreground">
+              Groupe de {constructions} constructions
+            </p>
+          )}
+        </div>
+      ) : (
+        <p role="status" className="text-muted-foreground">
+          Chargement du bâtiment...
+        </p>
+      )}
+    </section>
+  );
+}

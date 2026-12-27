@@ -29,6 +29,16 @@ export const IGN_ATTRIBUTION =
  */
 export const MAP_MAX_ZOOM = 19;
 
+/** MapLibre dessine en WebGL : sans lui (vieux appareil, tests), pas de plan. */
+export function hasWebGL(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
 const VEGETATION_SOURCES = [
   "ocs_vegetation_surf",
   "ocs_nature_sol_surf",
@@ -72,7 +82,7 @@ export function themeOf(layer: {
 }
 
 /** Données des noms de rue du Plan IGN : abrégés (« AV DES MARRONNIERS ») jusqu'au zoom 17, en entier au-delà. */
-const STREET_NAMES_SOURCE = "toponyme_routier_odonyme_lin";
+export const STREET_NAMES_SOURCE = "toponyme_routier_odonyme_lin";
 /**
  * Sur la carte imprimée (A6), le cadre du plan fait 14 cm pour 828 pixels CSS : les noms de rue du Plan IGN, en 10 et
  * 11 pixels, n'y font que 1,7 mm. On les grossit et on les passe en semi-gras pour qu'ils se lisent, même en noir et
