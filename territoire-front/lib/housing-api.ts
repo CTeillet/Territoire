@@ -9,7 +9,11 @@ import {
   HousingSettings,
   HousingSourceStatus,
 } from "@/models/housing";
-import { HousingBalance, HousingBalanceItem } from "@/models/housing-balance";
+import {
+  HousingBalance,
+  HousingBalanceExport,
+  HousingBalanceItem,
+} from "@/models/housing-balance";
 import { apiErrorMessage } from "@/utils/api-error";
 import { HousingMapData, HousingMapPlace } from "@/models/housing-map";
 import { apiRequest } from "@/utils/api-request";
@@ -95,6 +99,20 @@ export const fetchBalanceBuildings = (
     {},
     "Impossible de charger les bâtiments"
   );
+
+/** Classeur Excel du bilan affiché. */
+export async function exportHousingBalance(request: HousingBalanceExport) {
+  const response = await authFetch(`${API_URL}/bilan/export`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await apiErrorMessage(response, "Impossible d'exporter le bilan")
+    );
+  }
+  return response.blob();
+}
 
 const groupUrl = (groupId: string) =>
   `${API_URL}/batiments/${encodeURIComponent(groupId)}`;

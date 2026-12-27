@@ -247,6 +247,84 @@ export function sumCommunes(communes: CommuneBalance[]) {
   };
 }
 
+/** Logements à répartir entre des territoires : ceux des territoires actuels, ou de toute la commune. */
+export type BalancePerimeter = "TERRITORIES" | "COMMUNE";
+
+export interface SimulatedCommune {
+  name: string;
+  housing: number;
+  /** Des bâtiments au nombre inconnu s'y trouvent : le nombre et ce qui en découle sont des minimums. */
+  minimum: boolean;
+  current: number;
+  /** Territoires qu'il faudrait à l'objectif, puis au plus grand et au plus petit nombre encore équilibrés. */
+  needed: number;
+  low: number;
+  high: number;
+}
+
+/**
+ * Nombre de territoires qu'il faudrait dans chaque commune pour un objectif de logements. Les zones d'activités et les
+ * bâtiments exclus n'en font pas partie.
+ */
+export function simulateCommunes(
+  communes: CommuneBalance[],
+  territories: TerritoryBalance[],
+  target: number,
+  perimeter: BalancePerimeter,
+  limits: Pick<BalanceThresholds, "smallPercent" | "largePercent">
+): SimulatedCommune[] {
+  const whole = perimeter === "COMMUNE";
+  const items: HousingBalanceItem[] = [
+    "ASSIGNED",
+    "TO_DISTRIBUTE",
+    "OVERFLOW",
+    ...(whole ? (["OUTSIDE"] as const) : []),
+  ];
+  return communes
+    .map((commune) => {
+      const housing = items.reduce(
+        (sum, item) => sum + commune.items[item].housing,
+        0
+      );
+      const territoriesOf = (percent: number) =>
+        Math.ceil((100 * housing) / (percent * target));
+      return {
+        name: commune.name,
+        housing,
+        minimum:
+          (whole ? commune.items.UNKNOWN.buildings : commune.unknownInside) > 0,
+        current: territories.filter(({ city }) => city === commune.name).length,
+        needed: territoriesOf(100),
+        low: territoriesOf(limits.largePercent),
+        high: territoriesOf(limits.smallPercent),
+      };
+    })
+    .filter(({ housing, current }) => housing > 0 || current > 0);
+}
+
+/** Total des communes : chacune garde ses propres territoires, donc ses arrondis. */
+export const sumSimulation = (rows: SimulatedCommune[]): SimulatedCommune =>
+  rows.reduce(
+    (sum, row) => ({
+      ...sum,
+      housing: sum.housing + row.housing,
+      minimum: sum.minimum || row.minimum,
+      current: sum.current + row.current,
+      needed: sum.needed + row.needed,
+      low: sum.low + row.low,
+      high: sum.high + row.high,
+    }),
+    {
+      name: "Total",
+      housing: 0,
+      minimum: false,
+      current: 0,
+      needed: 0,
+      low: 0,
+      high: 0,
+    }
+  );
+
 /** Ce qui est affiché du bilan : filtres et liste ouverte. */
 export interface BalanceState {
   /** Vide pour toutes. */
@@ -256,6 +334,10 @@ export interface BalanceState {
   reference: BalanceReference;
   /** null : celui des réglages. */
   target: number | null;
+  /** Logements retenus par la simulation. */
+  perimeter: BalancePerimeter;
+  /** Territoire choisi sur la carte des écarts. */
+  selected: string | null;
   /** Liste ouverte, ex. « poste-OUTSIDE » ; null si aucune. */
   list: string | null;
   search: string;
@@ -268,6 +350,8 @@ export const INITIAL_BALANCE: BalanceState = {
   mode: "WIDE",
   reference: "CITY",
   target: null,
+  perimeter: "TERRITORIES",
+  selected: null,
   list: null,
   search: "",
   page: 0,
@@ -302,6 +386,12 @@ export function parseBalance(params: Pick<URLSearchParams, "get">) {
       "CITY"
     ),
     target: parseTarget(params.get("objectif")),
+    perimeter: pick<BalancePerimeter>(
+      params.get("perimetre"),
+      ["TERRITORIES", "COMMUNE"],
+      "TERRITORIES"
+    ),
+    selected: params.get("choisi"),
     list: params.get("liste"),
     search: params.get("recherche") ?? "",
     page: Math.max(0, Math.trunc(Number(params.get("page")) || 0)),
@@ -319,6 +409,8 @@ export function balanceQuery(state: BalanceState) {
   add("mode", state.mode, INITIAL_BALANCE.mode);
   add("reference", state.reference, INITIAL_BALANCE.reference);
   add("objectif", state.target, null);
+  add("perimetre", state.perimeter, INITIAL_BALANCE.perimeter);
+  add("choisi", state.selected, null);
   add("liste", state.list, null);
   add("recherche", state.search, "");
   add("page", state.page, 0);

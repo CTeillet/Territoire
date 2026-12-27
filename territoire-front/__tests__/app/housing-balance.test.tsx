@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import HousingControlPage from "@/app/(app)/territoires/logements/page";
+import { hasWebGL } from "@/lib/ign-plan";
+import { downloadFile } from "@/lib/file-share";
 import { readHousingReview } from "@/lib/housing-review";
 import { TerritoryType } from "@/models/territory-type";
 import { jsonResponse, mockApi, renderWithStore } from "../test-utils";
 import { housingGroup, housingOverview } from "../mocks/housing";
+import { mapData, mapTerritory } from "../mocks/housing-map";
 import {
   communeBalance,
   housingBalance,
@@ -14,6 +18,34 @@ import {
 } from "../mocks/housing-balance";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/file-share", async (original) => ({
+  ...(await original<typeof import("@/lib/file-share")>()),
+  downloadFile: vi.fn(),
+}));
+vi.mock("@/lib/ign-plan", async (original) => ({
+  ...(await original<typeof import("@/lib/ign-plan")>()),
+  hasWebGL: vi.fn(() => false),
+}));
+vi.mock("@/components/housing/balance/balance-map-canvas", () => ({
+  default: ({
+    content,
+    bounds,
+    onSelect,
+  }: {
+    content: { ecarts: { features: { properties: { id: string } }[] } };
+    bounds: number[];
+    onSelect: (id: string | null) => void;
+  }) => (
+    <div>
+      <output aria-label="Emprise">{bounds.join(" ")}</output>
+      {content.ecarts.features.map(({ properties: { id } }) => (
+        <button key={id} onClick={() => onSelect(id)}>
+          Toucher {id}
+        </button>
+      ))}
+    </div>
+  ),
+}));
 const router = { push: vi.fn() };
 let params = new URLSearchParams();
 vi.mock("next/navigation", () => ({
@@ -82,6 +114,8 @@ const category = (name: RegExp) => screen.getByRole("button", { name });
 describe("Bilan des logements", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.mocked(hasWebGL).mockReturnValue(false);
     sessionStorage.clear();
     window.history.replaceState(null, "", "/territoires/logements");
     params = new URLSearchParams("vue=bilan");
@@ -137,10 +171,12 @@ describe("Bilan des logements", () => {
       await screen.findByLabelText("Comparer à"),
       "TARGET"
     );
-    expect(screen.getByText(/Indiquez un objectif/)).toBeInTheDocument();
-    const target = screen.getByLabelText("Objectif (logements)");
+    expect(
+      screen.getByText(/Indiquez un objectif pour classer/)
+    ).toBeInTheDocument();
+    const [target] = screen.getAllByLabelText("Objectif (logements)");
     fireEvent.change(target, { target: { value: "0" } });
-    expect(screen.getByText(/Un nombre entier/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Un nombre entier/)).toHaveLength(2);
     fireEvent.change(target, { target: { value: "200" } });
     expect(category(/^Équilibré/)).toHaveTextContent("Équilibré1");
     expect(category(/^Petit/)).toHaveTextContent("Petit2");
@@ -239,6 +275,161 @@ describe("Bilan des logements", () => {
       expect(String(api.mock.calls.at(-1)![0])).toContain(
         "recherche=bas&page=0"
       )
+    );
+  });
+
+  it("simule le nombre de territoires de chaque commune", async () => {
+    await render();
+    await screen.findByText(/Indiquez un objectif pour lancer/);
+    fireEvent.change(screen.getByLabelText("Objectif (logements)"), {
+      target: { value: "80" },
+    });
+    const juvisy = () =>
+      screen.getByRole("rowheader", { name: "Juvisy" }).closest("tr")!;
+    // 440 logements : 5,5 territoires de 80 pour 7 actuels
+    expect(juvisy()).toHaveTextContent("≥ 440");
+    expect(juvisy()).toHaveTextContent("≥ 6");
+    expect(juvisy()).toHaveTextContent("5 à 7");
+    expect(juvisy()).toHaveTextContent("≥ −1");
+    expect(
+      screen.getByRole("rowheader", { name: "Total" }).closest("tr")
+    ).toHaveTextContent("≥ 19");
+    await userEvent.selectOptions(
+      screen.getByLabelText("Logements retenus"),
+      "COMMUNE"
+    );
+    expect(juvisy()).toHaveTextContent("≥ 500");
+    expect(window.location.search).toContain("objectif=80&perimetre=COMMUNE");
+
+    // Même objectif en haut de page, sans perdre une saisie en cours
+    await userEvent.selectOptions(
+      screen.getByLabelText("Comparer à"),
+      "TARGET"
+    );
+    const [top, bottom] = screen.getAllByLabelText("Objectif (logements)");
+    fireEvent.change(top, { target: { value: "" } });
+    expect(bottom).toHaveValue(null);
+
+    fireEvent.change(top, { target: { value: "80" } });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Voir les territoires de Juvisy" })
+    );
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "7 territoires"
+    );
+  });
+
+  it("montre les écarts sur la carte et le détail du territoire touché", async () => {
+    vi.mocked(hasWebGL).mockReturnValue(true);
+    const { api } = await render({
+      "GET /api/logements/carte": mapData({
+        territories: [
+          mapTerritory({ id: "t200" }),
+          mapTerritory({ id: "t20" }),
+          mapTerritory({ id: "t5" }),
+          mapTerritory({
+            id: "t1000",
+            geometry: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [3, 48],
+                  [3.1, 48],
+                  [3.1, 48.1],
+                  [3, 48],
+                ],
+              ],
+            },
+          }),
+        ],
+      }),
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Toucher t200" })
+    );
+    const detail = screen.getByRole("group", { name: "Territoire choisi" });
+    expect(detail).toHaveTextContent("Très grand, 211 % de 95");
+    expect(
+      within(detail).getByRole("link", { name: "Voir ses bâtiments" })
+    ).toHaveAttribute("href", "/territoires/logements?territoire=t200");
+    expect(window.location.search).toContain("choisi=t200");
+    await userEvent.click(screen.getByRole("button", { name: "Toucher t5" }));
+    expect(
+      screen.getByRole("group", { name: "Territoire choisi" })
+    ).toHaveTextContent("Non classé : résidence à répartir");
+
+    const bounds = screen.getByLabelText("Emprise").textContent;
+    await userEvent.selectOptions(screen.getByLabelText("Commune"), "Athis");
+    expect(screen.getByLabelText("Emprise").textContent).not.toBe(bounds);
+    expect(
+      screen.queryByRole("group", { name: "Territoire choisi" })
+    ).not.toBeInTheDocument();
+    expect(
+      api.mock.calls.filter(([url]) => String(url).endsWith("/carte"))
+    ).toHaveLength(1);
+  });
+
+  it("exporte le bilan affiché", async () => {
+    const { api } = await render({
+      "POST /api/logements/bilan/export": () => new Response("xlsx"),
+    });
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Commune"),
+      "Juvisy"
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Exporter en Excel" })
+    );
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(downloadFile).mock.calls[0][0].name).toMatch(
+      /^bilan-logements-juvisy-\d{4}-\d\d-\d\d\.xlsx$/
+    );
+    const call = api.mock.calls.find(([url]) => String(url).endsWith("export"));
+    const body = JSON.parse(String(call![1]!.body));
+    expect(body).toMatchObject({
+      computedAt: balance.computedAt,
+      commune: "Juvisy",
+      target: null,
+      wholeCommune: false,
+    });
+    expect(
+      body.territories.map(({ ranking }: { ranking: string }) => ranking)
+    ).toEqual([
+      "Très petit",
+      "Équilibré",
+      "Équilibré",
+      "Équilibré",
+      "Très grand",
+      "À confirmer",
+      "Non classé : résidence à répartir",
+    ]);
+    expect(body.territories).toContainEqual({
+      id: "t20",
+      ranking: "À confirmer",
+      included: true,
+      reference: 95,
+    });
+    expect(body.territories).toContainEqual({
+      id: "t5",
+      ranking: "Non classé : résidence à répartir",
+      included: false,
+      reference: null,
+    });
+    expect(body.statistics).toContainEqual({ label: "Médiane", value: 95 });
+  });
+
+  it("dit pourquoi l'export est refusé", async () => {
+    await render({
+      "POST /api/logements/bilan/export": jsonResponse(
+        { error: "Les logements ont changé" },
+        409
+      ),
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Exporter en Excel" })
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Les logements ont changé")
     );
   });
 

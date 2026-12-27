@@ -4,6 +4,7 @@ import com.teillet.territoire.dto.HousingBalanceDto;
 import com.teillet.territoire.dto.HousingBalanceDto.CommuneBalanceDto;
 import com.teillet.territoire.dto.HousingBalanceDto.TallyDto;
 import com.teillet.territoire.dto.HousingBalanceDto.TerritoryBalanceDto;
+import com.teillet.territoire.dto.HousingBalanceExportDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingSourceDto;
@@ -20,6 +21,7 @@ import com.teillet.territoire.repository.HousingBalanceRepository.CommuneBuildin
 import com.teillet.territoire.service.IHousingBalanceService;
 import com.teillet.territoire.service.IHousingEstimateService;
 import com.teillet.territoire.service.ISettingService;
+import com.teillet.territoire.service.impl.HousingBalanceExcel.Pending;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -43,6 +45,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class HousingBalanceService implements IHousingBalanceService {
 	static final int PAGE_SIZE = 50;
+	private static final List<HousingBalanceItem> PENDING = List.of(HousingBalanceItem.TO_DISTRIBUTE, HousingBalanceItem.OVERFLOW, HousingBalanceItem.UNKNOWN);
+	private static final HousingGroupPlacement NOWHERE = new HousingGroupPlacement(null, HousingPlacement.FAR, List.of());
 
 	private final IHousingEstimateService estimateService;
 	private final HousingBalanceRepository repository;
@@ -89,6 +93,30 @@ public class HousingBalanceService implements IHousingBalanceService {
 				.collect(Collectors.toMap(HousingGroupDto::id, Function.identity()));
 		return new HousingFarPageDto(entries.size(), entries.stream().mapToLong(entry -> entry.housing().get(item)).sum(), index, PAGE_SIZE,
 				ids.stream().filter(groups::containsKey).map(groups::get).toList());
+	}
+
+	@Override
+	public byte[] export(HousingBalanceExportDto request) {
+		HousingBalanceDto balance = getBalance();
+		if (!balance.computedAt().equals(request.computedAt())) {
+			throw new IllegalStateException("Les logements ont changé depuis l'affichage du bilan, rechargez la page et réessayez");
+		}
+		return HousingBalanceExcel.write(balance, request, pending(request.commune()));
+	}
+
+	/** Bâtiments qui attendent une décision dans les territoires : à répartir, débords, puis nombres inconnus. */
+	private List<Pending> pending(String commune) {
+		Snapshot used = current();
+		Map<String, Entry> entries = used.entries().stream().filter(entry -> commune.isEmpty() || entry.commune().equals(commune))
+				.filter(entry -> PENDING.stream().anyMatch(entry.housing()::containsKey))
+				.filter(entry -> !HousingEstimator.concerned(used.estimates().groups().getOrDefault(entry.buildings().id(), NOWHERE)).isEmpty())
+				.collect(Collectors.toMap(entry -> entry.buildings().id(), Function.identity()));
+		return estimateService.getGroups(entries.keySet()).stream().map(group -> {
+			Entry entry = entries.get(group.id());
+			HousingBalanceItem item = PENDING.stream().filter(entry.housing()::containsKey).findFirst().orElseThrow();
+			return new Pending(item, entry.commune(), entry.housing().get(item), group);
+		}).sorted(Comparator.comparing(Pending::item).thenComparing(Pending::housing, Comparator.reverseOrder())
+				.thenComparing(item -> item.group().area(), Comparator.reverseOrder()).thenComparing(item -> item.group().id())).toList();
 	}
 
 	private Snapshot current() {

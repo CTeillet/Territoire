@@ -1,6 +1,7 @@
 package com.teillet.territoire.controller;
 
 import com.teillet.territoire.dto.HousingBalanceDto;
+import com.teillet.territoire.dto.HousingBalanceExportDto;
 import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingCorrectionDto;
 import com.teillet.territoire.dto.HousingCorrectionRequestDto;
@@ -21,6 +22,7 @@ import com.teillet.territoire.service.IHousingEstimateService;
 import com.teillet.territoire.service.impl.AuditService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,6 +46,8 @@ import java.util.UUID;
 @RequestMapping("/api/logements")
 @RequiredArgsConstructor
 public class HousingController {
+	private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 	private final IHousingEstimateService housingEstimateService;
 	private final IHousingCorrectionService housingCorrectionService;
 	private final IHousingBalanceService housingBalanceService;
@@ -108,6 +112,14 @@ public class HousingController {
 												 @RequestParam(name = "recherche", defaultValue = "") String search,
 												 @RequestParam(name = "page", defaultValue = "0") int page) {
 		return housingBalanceService.getBuildings(item, commune, search, page);
+	}
+
+	/** Classeur Excel du bilan affiché ; en POST, car le classement des territoires vient de l'écran. */
+	@PostMapping(value = "/bilan/export", produces = XLSX)
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public ResponseEntity<byte[]> exportBalance(@Valid @RequestBody HousingBalanceExportDto request) {
+		return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bilan-logements.xlsx\"")
+				.body(housingBalanceService.export(request));
 	}
 
 	@GetMapping("/batiments/{groupId}")

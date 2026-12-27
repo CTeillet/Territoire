@@ -14,7 +14,7 @@ import type {
   LayerSpecification,
   StyleSpecification,
 } from "maplibre-gl";
-import { filterStyle, STREET_NAMES_SOURCE } from "@/lib/ign-plan";
+import { filterStyle, MAP_MAX_ZOOM, STREET_NAMES_SOURCE } from "@/lib/ign-plan";
 import type { HousingFilter } from "@/models/housing";
 import {
   HOUSING_MAP_CATEGORIES,
@@ -43,7 +43,36 @@ const PHOTOS_URL =
   "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
 const GLYPHS_URL =
   "https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/{fontstack}/{range}.pbf";
-const FONT = ["Source Sans Pro Bold"];
+export const MAP_FONT = ["Source Sans Pro Bold"];
+
+/** Vue à plat, nord en haut : à lever pour une vue en relief. */
+export const FLAT_MAP = {
+  maxZoom: MAP_MAX_ZOOM,
+  maxPitch: 0,
+  pitchWithRotate: false,
+  dragRotate: false,
+  touchPitch: false,
+  attributionControl: {
+    customAttribution:
+      '&copy; <a href="https://www.ign.fr/">IGN</a> – BDNB, CSTB (Licence Ouverte 2.0)',
+  },
+};
+
+export const mapLocale = (title: string) => ({
+  "NavigationControl.ZoomIn": "Zoomer",
+  "NavigationControl.ZoomOut": "Dézoomer",
+  "AttributionControl.ToggleAttribution": "Afficher les sources",
+  "Map.Title": title,
+});
+
+/** Plan IGN avec ses thèmes, ou de quoi écrire les noms s'il est injoignable. */
+export const planOrBlank = (
+  plan: StyleSpecification | null,
+  themes: readonly PlanTheme[]
+): StyleSpecification =>
+  plan
+    ? filterStyle(plan, themes)
+    : { version: 8, glyphs: GLYPHS_URL, sources: {}, layers: [] };
 const OUTLINE_COLOR = "#1d4ed8";
 
 const category: ExpressionSpecification = ["get", "category"];
@@ -266,7 +295,7 @@ export function housingLayers(
         minzoom: 15,
         layout: {
           "text-field": letters,
-          "text-font": FONT,
+          "text-font": MAP_FONT,
           "text-size": 13,
         },
         paint: {
@@ -336,7 +365,7 @@ export function housingLayers(
             minZoom,
             ["get", "name"],
           ],
-          "text-font": FONT,
+          "text-font": MAP_FONT,
           "text-size": ["interpolate", ["linear"], ["zoom"], 12, 10, 16, 15],
         },
         paint: {
@@ -463,9 +492,7 @@ export function housingMapStyle(
   themes: readonly PlanTheme[],
   data: HousingMapData
 ): StyleSpecification {
-  const base: StyleSpecification = plan
-    ? filterStyle(plan, themes)
-    : { version: 8, glyphs: GLYPHS_URL, sources: {}, layers: [] };
+  const base = planOrBlank(plan, themes);
   return {
     ...base,
     sources: {

@@ -25,6 +25,8 @@ export const balanceList = {
   landmark: (landmark: Landmark) => `repere-${landmark}`,
   group: (city: string, type: TerritoryType | null) =>
     `groupe-${type ?? ""}-${city}`,
+  /** Tous les territoires d'une commune, retenus ou non. */
+  city: (city: string) => `commune-${city}`,
   coverage: "couverture",
 };
 
@@ -48,7 +50,9 @@ const smallestFirst = (items: RankedTerritory[]) =>
 export function territoryList(
   list: string,
   ranked: RankedTerritory[],
-  bins: HistogramBin[]
+  bins: HistogramBin[],
+  /** Sans les filtres de la page : une commune y a tous ses territoires. */
+  all: RankedTerritory[] = ranked
 ): TerritoryListContent | null {
   const included = smallestFirst(ranked.filter((item) => item.included));
   const [kind, ...rest] = list.split("-");
@@ -110,6 +114,14 @@ export function territoryList(
       ),
     };
   }
+  if (kind === "commune")
+    return {
+      title: `Territoires de ${name}`,
+      help: "Tous les types, y compris ceux qui ne sont pas dans les statistiques.",
+      items: all
+        .filter(({ territory }) => territory.city === name)
+        .toSorted((a, b) => order(a).localeCompare(order(b))),
+    };
   if (kind === "repere" && included.length > 0)
     return landmarkList(name as Landmark, included);
   return null;

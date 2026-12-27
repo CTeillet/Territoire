@@ -296,6 +296,12 @@
   isolation: isolate;
 }
 
+/* Sources du fond : MapLibre les écrit dans la couleur de la page, illisible en mode sombre sur un plan clair. */
+.maplibregl-map .maplibregl-ctrl-attrib,
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: #1f2937;
+}
+
 /*
  * Leaflet : un clic sur un polygone (path SVG .leaflet-interactive) lui donne
  * le focus, et le navigateur dessine alors un contour rectangulaire autour de
