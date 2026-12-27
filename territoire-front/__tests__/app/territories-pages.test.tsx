@@ -15,6 +15,7 @@ import {
   renderWithStore,
   TEST_CITY,
 } from "../test-utils";
+import { housingOverview, territoryHousing } from "../mocks/housing";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -109,6 +110,45 @@ describe("Liste des territoires", () => {
     expect(screen.getAllByText("En retard").length).toBeGreaterThan(0);
     expect(screen.getByText("Immeuble")).toBeInTheDocument();
     expect(screen.getAllByText("-").length).toBeGreaterThan(0);
+  });
+
+  it("ajoute les logements dès qu'ils sont connus, avec leur tri et leur export", async () => {
+    mockApi({
+      "GET /api/territoires/geojson": collection,
+      "GET /api/personnes": [],
+      "GET /api/logements/territoires": housingOverview([
+        territoryHousing({ housingCount: 65 }),
+        territoryHousing({
+          territoryId: "t2",
+          housingCount: 0,
+          status: "TO_DISTRIBUTE",
+        }),
+        territoryHousing({
+          territoryId: "t3",
+          housingCount: null,
+          status: "UNKNOWN",
+        }),
+        territoryHousing({ territoryId: "t4", housingCount: 0 }),
+      ]),
+    });
+    renderWithStore(<TerritoryPage />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Logements/ })
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: /Descendant/ })
+    );
+    // Un zéro certain passe avant « à répartir », puis l'inconnu
+    expect(rowNames().slice(0, 3)).toEqual(["R-12", "B-02", "A-01"]);
+
+    const sheet = vi.spyOn(XLSX.utils, "json_to_sheet");
+    await userEvent.click(screen.getByRole("button", { name: "Exporter" }));
+    await waitFor(() => expect(sheet).toHaveBeenCalled());
+    const exported = sheet.mock.calls[0][0] as Record<string, unknown>[];
+    expect(
+      exported.map((row) => row["Logements (estimation)"]).slice(0, 4)
+    ).toEqual([65, "À répartir", "Inconnu", 0]);
   });
 
   it("trie, filtre, réinitialise les filtres et les mémorise", async () => {

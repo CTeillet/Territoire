@@ -23,6 +23,7 @@ import { PhysicalCardDialog } from "@/components/territory/id/physical-card-dial
 import { CardHistoryDialog } from "@/components/territory/id/card-history-dialog";
 import { canManageTerritoryCards } from "@/models/role";
 import { Notice } from "@/components/shared/notice";
+import { HousingCard } from "@/components/housing/housing-card";
 import { AuditLogCard } from "@/components/shared/audit-log";
 
 // Chargement dynamique de la carte (évite les erreurs SSR)
@@ -122,6 +123,12 @@ const TerritoryPage = () => {
         <TerritoryIdMap
           territory={selectedTerritory}
           city={selectedTerritory.city}
+        />
+
+        {/* Logements : absent tant qu'aucune donnée n'est chargée */}
+        <HousingCard
+          territoryId={selectedTerritory.id}
+          shape={selectedTerritory.geojson}
         />
 
         {/* Carte du territoire (Image) */}

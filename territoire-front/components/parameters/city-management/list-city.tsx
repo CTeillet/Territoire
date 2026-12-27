@@ -4,6 +4,7 @@ import { useAppDispatch } from "@/store/store";
 import {
   fetchCities,
   removeCity,
+  updateCityBusiness,
   updateCityColor,
 } from "@/store/slices/city-slice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Trash2 } from "lucide-react";
 import { compareNames } from "@/lib/utils";
 import { toast } from "sonner";
@@ -43,6 +45,13 @@ const ListCity = ({ cities }: { cities: City[] }) => {
     }
   };
 
+  const handleBusinessChange = async (id: string, business: boolean) => {
+    const result = await dispatch(updateCityBusiness({ id, business }));
+    if (updateCityBusiness.rejected.match(result)) {
+      toast.error(result.payload ?? "Erreur lors de la mise à jour");
+    }
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -52,9 +61,12 @@ const ListCity = ({ cities }: { cities: City[] }) => {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-1/2">Nom</TableHead>
-              <TableHead className="w-1/4 text-center">Couleur</TableHead>
-              <TableHead className="w-1/4 text-center">Actions</TableHead>
+              <TableHead className="w-2/5">Nom</TableHead>
+              <TableHead className="w-1/5 text-center">Couleur</TableHead>
+              <TableHead className="w-1/5 text-center whitespace-normal">
+                Zone d&apos;activités
+              </TableHead>
+              <TableHead className="w-1/5 text-center">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -75,6 +87,15 @@ const ListCity = ({ cities }: { cities: City[] }) => {
                     onChange={(e) => handleColorChange(city.id, e.target.value)}
                     className="w-10 h-10 p-0 border rounded"
                     aria-label={`Choisir couleur pour ${city.name}`}
+                  />
+                </TableCell>
+                <TableCell className="text-center">
+                  <Checkbox
+                    checked={city.business ?? false}
+                    onCheckedChange={(checked) =>
+                      handleBusinessChange(city.id, checked === true)
+                    }
+                    aria-label={`${city.name} : zone d'activités, hors de l'estimation des logements`}
                   />
                 </TableCell>
                 <TableCell className="text-center">

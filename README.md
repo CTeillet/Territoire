@@ -200,7 +200,16 @@ Validation sur iPhone (Safari, puis TMS installé sur l'écran d'accueil) :
 5. Essayer un prénom long ou accentué (fiche d'une personne de test) pour vérifier la réduction du texte.
 
 ### Estimation des logements
-Les données de référence des bâtiments viennent de la [BDNB](https://www.bdnb.io/download/) (CSTB, Licence Ouverte 2.0), fichier CSV du département. Elles se chargent par une commande, dans un processus à part de l'API : rien n'est téléchargé et aucun fichier n'est accepté depuis le navigateur. Pour l'instant, seules les données sont chargées ; aucun écran ne les montre encore.
+Les données de référence des bâtiments viennent de la [BDNB](https://www.bdnb.io/download/) (CSTB, Licence Ouverte 2.0), fichier CSV du département. Elles se chargent par une commande, dans un processus à part de l'API : rien n'est téléchargé et aucun fichier n'est accepté depuis le navigateur.
+
+Une fois des données activées, la page Territoires et la fiche d'un territoire montrent son nombre de logements ; « Contrôle des logements » (administrateurs et superviseurs) liste les bâtiments comptés nulle part et pourquoi. Le calcul se fait à la demande, en Lambert-93, sur l'union des pâtés :
+- un bâtiment (groupe BDNB) est compté en entier dans un territoire s'il ne touche que lui et s'y trouve à 95 % au moins ; un simple contact sans surface commune ne compte pas ;
+- à cheval sur plusieurs territoires, il est « à répartir » et n'est compté dans aucun ; sous le seuil, c'est un débord à vérifier ;
+- hors de tout territoire, il est signalé jusqu'à 25 m ; au-delà, il se consulte avec le filtre de la page de contrôle ;
+- zéro, inconnu, partiel (« ≥ 65 ») et à répartir sont toujours distingués ;
+- les territoires des villes marquées « Zone d'activités » (Paramètres > Villes, à cocher pour « Commerces ») sont hors de l'estimation ; les logements qui s'y trouvent sont listés à part.
+
+Le seuil, la distance et l'affichage se règlent dans Paramètres > Réglages.
 
 Une ligne inexploitable est mise de côté avec son motif (`housing_import_reject`). Un fichier tronqué, sans une colonne attendue, avec une clé en double ou sans l'une des communes demandées est refusé en entier, sans rien laisser en base. Un nombre de logements absent reste inconnu : il n'est jamais remplacé par zéro.
 

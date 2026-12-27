@@ -53,6 +53,18 @@ public class Setting {
     @Column(name = "map_themes", columnDefinition = "TEXT")
     private String mapThemes;
 
+    /** Estimation des logements affichée. Null = oui. */
+    @Column(name = "housing_enabled")
+    private Boolean housingEnabled;
+
+    /** Part d'un bâtiment (en %) à l'intérieur d'un territoire pour y compter ses logements. Null = 95 %. */
+    @Column(name = "housing_coverage_percent")
+    private Integer housingCoveragePercent;
+
+    /** Distance (en mètres) jusqu'à laquelle un bâtiment hors territoire est signalé. Null = 25 m. */
+    @Column(name = "housing_nearby_meters")
+    private Integer housingNearbyMeters;
+
     /** Dernier message WhatsApp parti (tous messages confondus). Écrit par SettingRepository, jamais par save(). */
     @Column(name = "whatsapp_last_success_at")
     private java.time.Instant whatsappLastSuccessAt;

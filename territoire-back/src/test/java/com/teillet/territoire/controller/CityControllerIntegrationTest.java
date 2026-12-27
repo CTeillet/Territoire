@@ -133,4 +133,32 @@ class CityControllerIntegrationTest {
 
 		assertFalse(cityRepository.findById(saved.getId()).isPresent());
 	}
+
+	@Test
+	@WithMockUser(roles = "SUPERVISEUR")
+	void testUpdateCityBusiness() throws Exception {
+		City city = cityRepository.save(createTestCity("Commerces", "91420"));
+		assertFalse(city.isBusiness());
+
+		mockMvc.perform(patch("/api/villes/" + city.getId() + "/zone-activites")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"business\":true}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.business").value(true));
+		mockMvc.perform(patch("/api/villes/" + city.getId() + "/zone-activites")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{}"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	@WithMockUser(roles = "GESTIONNAIRE")
+	void testUpdateCityBusiness_ForbiddenToManagers() throws Exception {
+		City city = cityRepository.save(createTestCity("Commerces", "91420"));
+
+		mockMvc.perform(patch("/api/villes/" + city.getId() + "/zone-activites")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"business\":true}"))
+				.andExpect(status().isForbidden());
+	}
 }

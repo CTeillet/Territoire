@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, LogOut, Printer } from "lucide-react";
-import { moreSections } from "@/components/navigation-items";
+import { canSeePage, moreSections } from "@/components/navigation-items";
 import ChangePasswordDialog from "@/components/change-password-dialog";
 import { PageContainer, PageHeader } from "@/components/shared/page-layout";
 import {
@@ -39,14 +39,16 @@ export default function MorePage() {
 
       {moreSections.map((section) => (
         <ListGroup key={section.title} title={section.title}>
-          {section.items.map((item) => (
-            <ListLinkRow
-              key={item.url}
-              href={item.url}
-              icon={item.icon}
-              label={item.title}
-            />
-          ))}
+          {section.items
+            .filter((item) => canSeePage(item.url, user.role))
+            .map((item) => (
+              <ListLinkRow
+                key={item.url}
+                href={item.url}
+                icon={item.icon}
+                label={item.title}
+              />
+            ))}
         </ListGroup>
       ))}
 

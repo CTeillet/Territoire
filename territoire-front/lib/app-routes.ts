@@ -13,7 +13,8 @@ export const TAB_ROOTS = [
 ] as const;
 
 /** Listes particulières de territoires, rangées sous « Plus » et non sous l'onglet Territoires. */
-const TERRITORY_LISTS = /^\/territoires\/(retards|non-parcourus|impression)$/;
+const TERRITORY_LISTS =
+  /^\/territoires\/(retards|non-parcourus|impression|logements)$/;
 
 /** Rubriques rangées sous l'onglet « Plus », avec leurs fiches (une campagne, par exemple). */
 const MORE_SECTIONS = /^\/(campagnes|statistiques|parametres)(\/|$)/;
@@ -63,6 +64,7 @@ const TITLES: Record<string, string> = {
   "/territoires/retards": "Territoires en retard",
   "/territoires/non-parcourus": "Territoires non parcourus",
   "/territoires/impression": "Impression des cartes",
+  "/territoires/logements": "Contrôle des logements",
   "/personnes": "Personnes",
   "/demandes": "Demandes",
   "/campagnes": "Campagnes",

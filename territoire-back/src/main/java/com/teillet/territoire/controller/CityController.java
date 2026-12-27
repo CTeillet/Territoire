@@ -1,9 +1,11 @@
 package com.teillet.territoire.controller;
 
 import com.teillet.territoire.dto.AddCityDto;
+import com.teillet.territoire.dto.UpdateCityBusinessDto;
 import com.teillet.territoire.dto.UpdateCityColorDto;
 import com.teillet.territoire.model.City;
 import com.teillet.territoire.service.ICityService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -54,5 +56,11 @@ public class CityController {
 		City updated = cityService.updateCityColor(cityId, dto.getColorHex());
 		log.info("✅ Couleur mise à jour avec succès");
 		return updated;
+	}
+
+	@PatchMapping("/{cityId}/zone-activites")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public City updateCityBusiness(@PathVariable UUID cityId, @Valid @RequestBody UpdateCityBusinessDto dto) {
+		return cityService.updateCityBusiness(cityId, dto.getBusiness());
 	}
 }

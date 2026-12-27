@@ -107,4 +107,11 @@ public class CityService implements ICityService {
 		return cityRepository.save(city);
 	}
 
+	@Override
+	public City updateCityBusiness(UUID cityId, boolean business) {
+		City city = getCity(cityId);
+		city.setBusiness(business);
+		return cityRepository.save(city);
+	}
+
 }

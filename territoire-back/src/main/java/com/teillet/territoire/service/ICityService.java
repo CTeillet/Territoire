@@ -12,4 +12,7 @@ public interface ICityService {
 	List<City> getCities();
 	void deleteCity(UUID cityId);
 	City updateCityColor(UUID cityId, String colorHex);
+
+	/** Zones d'activités : les territoires de la ville sont hors de l'estimation des logements. */
+	City updateCityBusiness(UUID cityId, boolean business);
 }

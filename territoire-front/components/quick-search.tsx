@@ -11,13 +11,13 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import {
+  canSeePage,
   dashboardItems,
   otherItems,
   territoryItems,
 } from "@/components/navigation-items";
 import { useAuth } from "@/hooks/use-auth";
 import { useIsClient } from "@/hooks/use-is-client";
-import { canSendAccess } from "@/lib/person-access-api";
 import { filterBySearch, NO_MATCH } from "@/lib/search";
 import { territorySearchRanks } from "@/lib/territory-search";
 import { TerritoryStatusBadge } from "@/components/territory/territory-status-badge";
@@ -105,9 +105,7 @@ export function QuickSearch() {
   const pageResults = useMemo(
     () =>
       filterBySearch(
-        pages.filter(
-          (page) => page.url !== "/demandes" || canSendAccess(user?.role)
-        ),
+        pages.filter((page) => canSeePage(page.url, user?.role)),
         query,
         (page) => [page.title]
       ),

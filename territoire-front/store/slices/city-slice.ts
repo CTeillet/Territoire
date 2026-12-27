@@ -73,6 +73,22 @@ export const updateCityColor = createApiThunk(
     )
 );
 
+// ✅ Thunk pour marquer une ville comme zone d'activités (hors de l'estimation des logements)
+export const updateCityBusiness = createApiThunk(
+  "cities/updateCityBusiness",
+  ({ id, business }: { id: string; business: boolean }, { rejectWithValue }) =>
+    thunkApi(rejectWithValue).json<City>(
+      `${API_URL}/${id}/zone-activites`,
+      "Erreur lors de la mise à jour de la ville",
+      jsonBody("PATCH", { business })
+    )
+);
+
+const replaceCity = (state: CityState, action: PayloadAction<City>) => {
+  const index = state.cities.findIndex((city) => city.id === action.payload.id);
+  if (index !== -1) state.cities[index] = action.payload;
+};
+
 const citySlice = createSlice({
   name: "cities",
   initialState,
@@ -108,16 +124,8 @@ const citySlice = createSlice({
         );
       })
       // 📌 Gestion de la mise à jour de la couleur
-      .addCase(
-        updateCityColor.fulfilled,
-        (state, action: PayloadAction<City>) => {
-          const updated = action.payload;
-          const idx = state.cities.findIndex((c) => c.id === updated.id);
-          if (idx !== -1) {
-            state.cities[idx] = updated;
-          }
-        }
-      );
+      .addCase(updateCityColor.fulfilled, replaceCity)
+      .addCase(updateCityBusiness.fulfilled, replaceCity);
   },
 });
 

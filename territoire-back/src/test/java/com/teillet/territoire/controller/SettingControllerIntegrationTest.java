@@ -160,4 +160,39 @@ class SettingControllerIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(content().string("Nouveau message"));
 	}
+
+	@Test
+	@WithMockUser(roles = "SUPERVISEUR")
+	void testHousingSettings_DefaultsThenUpdated() throws Exception {
+		mockMvc.perform(get("/api/settings/logements"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.enabled").value(true))
+				.andExpect(jsonPath("$.coveragePercent").value(95))
+				.andExpect(jsonPath("$.nearbyMeters").value(25));
+
+		mockMvc.perform(put("/api/settings/logements")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"enabled\":false,\"coveragePercent\":90,\"nearbyMeters\":0}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.enabled").value(false))
+				.andExpect(jsonPath("$.coveragePercent").value(90))
+				.andExpect(jsonPath("$.nearbyMeters").value(0));
+
+		for (String invalid : new String[]{"49,\"nearbyMeters\":25", "101,\"nearbyMeters\":25", "95,\"nearbyMeters\":-1", "95"}) {
+			mockMvc.perform(put("/api/settings/logements")
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("{\"enabled\":true,\"coveragePercent\":" + invalid + "}"))
+					.andExpect(status().isBadRequest());
+		}
+	}
+
+	@Test
+	@WithMockUser(roles = "GESTIONNAIRE")
+	void testHousingSettings_ReservedToAdminsAndSupervisors() throws Exception {
+		mockMvc.perform(get("/api/settings/logements")).andExpect(status().isForbidden());
+		mockMvc.perform(put("/api/settings/logements")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"enabled\":false,\"coveragePercent\":90,\"nearbyMeters\":0}"))
+				.andExpect(status().isForbidden());
+	}
 }
