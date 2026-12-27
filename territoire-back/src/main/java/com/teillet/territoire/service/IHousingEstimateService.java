@@ -2,8 +2,11 @@ package com.teillet.territoire.service;
 
 import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
+import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
+import com.teillet.territoire.record.HousingEstimates;
+import com.teillet.territoire.record.HousingGroupPlacement;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +22,15 @@ public interface IHousingEstimateService {
 	List<HousingGroupDto> getBuildings(UUID territoryId);
 
 	HousingControlDto getControl();
+
+	/** Bâtiment avec ses sources, ses propositions, sa correction et son historique. */
+	HousingGroupDetailDto getGroup(String groupId);
+
+	/** Résultat du calcul ; introuvable si l'estimation est désactivée ou sans données. */
+	HousingEstimates getEstimates();
+
+	/** Situation d'un bâtiment, même loin de tout territoire ; introuvable s'il n'est pas dans la source. */
+	HousingGroupPlacement getPlacement(String groupId);
 
 	/** Bâtiments avec logements au-delà de la distance de détection. */
 	HousingFarPageDto getFar(String search, int page);

@@ -80,6 +80,11 @@ public class AuditService {
 		record(currentActor(), action, null, null, null, null, details);
 	}
 
+	/** Correction d'un nombre de logements : le bâtiment est dans le détail. */
+	public void housing(AuditAction action, String details) {
+		record(currentActor(), action, null, null, null, null, details);
+	}
+
 	/** E-mail d'un compte, pour le détail d'une action sur lui (lu avant une suppression). */
 	public String accountEmail(UUID userId) {
 		return userRepository.findById(userId).map(u -> u.getEmail()).orElse(String.valueOf(userId));

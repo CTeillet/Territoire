@@ -211,6 +211,14 @@ Une fois des données activées, la page Territoires et la fiche d'un territoire
 
 Le seuil, la distance et l'affichage se règlent dans Paramètres > Réglages.
 
+Une correction manuelle (administrateurs et superviseurs) passe avant ce calcul : corriger le total d'un bâtiment, répartir ses logements entre des territoires (même en partie, le reste demeurant « à attribuer ») ou l'exclure. Elle demande un motif et figure dans le journal des actions ; remplacée ou retirée, elle reste dans l'historique. Elle ne dépend d'aucun import :
+- bâtiment inchangé : elle s'applique telle quelle ;
+- total, emprise ou territoires changés : elle s'applique toujours, et apparaît « à revoir » ;
+- bâtiment absent des nouvelles données : elle est gardée sans effet, avec les bâtiments ressemblants auxquels la rattacher ;
+- territoire archivé, supprimé ou devenu zone d'activités : sa part revient dans le reste.
+
+Une répartition proposée par l'application n'est jamais comptée avant d'avoir été validée.
+
 Une ligne inexploitable est mise de côté avec son motif (`housing_import_reject`). Un fichier tronqué, sans une colonne attendue, avec une clé en double ou sans l'une des communes demandées est refusé en entier, sans rien laisser en base. Un nombre de logements absent reste inconnu : il n'est jamais remplacé par zéro.
 
 Sur le VPS, dans le dossier de `docker-compose.yml`, l'archive étant dans `./logements` et lisible par tous (`chmod a+r`, le conteneur ne tourne pas en root) :
@@ -230,7 +238,7 @@ logements retour   # réactive la version précédente
 logements purger   # supprime ce qui ne sert ni à la version active ni à la précédente
 ```
 
-En local, la même commande passe par le jar : `java -jar target/territoire-back-0.0.1-SNAPSHOT.jar logements lister`, avec `SPRING_PROFILES_ACTIVE=local`. Les tables sont celles de la migration V11, en Lambert-93 (métropole seulement) ; elles font partie des sauvegardes, d'où l'intérêt de ne charger que les communes utiles.
+En local, la même commande passe par le jar : `java -jar target/territoire-back-0.0.1-SNAPSHOT.jar logements lister`, avec `SPRING_PROFILES_ACTIVE=local`. Les tables sont celles des migrations V11 (données) et V13 (corrections, jamais touchées par ces commandes), en Lambert-93 (métropole seulement) ; elles font partie des sauvegardes, d'où l'intérêt de ne charger que les communes utiles.
 
 ### Sauvegardes de la base
 Le service `db-backup` (`config/backup`) fait chaque nuit à 02:00 UTC un `pg_dump`, le chiffre avec [age](https://age-encryption.org) et l'envoie avec [rclone](https://rclone.org) dans le dossier `territoire-backups` d'un Google Drive. Le VPS n'a que la clé publique : il ne peut pas relire ses propres sauvegardes, et Google ne voit que des fichiers chiffrés. Dans ce dossier :

@@ -89,6 +89,41 @@ public class HousingEstimateRepository {
 				nearbyMeters, importId);
 	}
 
+	/** Ces bâtiments, sans ceux qui ne sont pas dans l'import. */
+	public List<HousingBuildings> findGroups(UUID importId, Collection<String> ids) {
+		return ids.isEmpty() ? List.of() : jdbc.query("SELECT " + BUILDINGS_COLUMNS + ", ST_Area(h.geom) AS area "
+				+ "FROM public.housing_group h WHERE h.import_id = ? AND h.group_id = ANY (?)", BUILDINGS, importId, textArray(ids));
+	}
+
+	/** Emprise d'un bâtiment, en GeoJSON. */
+	public String findGeometry(UUID importId, String groupId) {
+		return jdbc.queryForObject("SELECT ST_AsGeoJSON(ST_Transform(geom, 4326), 7) FROM public.housing_group WHERE import_id = ? AND group_id = ?",
+				String.class, importId, groupId);
+	}
+
+	/** Territoires à cette distance au plus d'un bâtiment, avec leur forme, le plus couvrant puis le plus proche d'abord. */
+	public List<Neighbour> findNeighbours(UUID importId, String groupId, int meters) {
+		return jdbc.query("""
+				WITH g AS MATERIALIZED (
+					SELECT ST_CollectionExtract(ST_MakeValid(geom), 3) AS geom FROM public.housing_group WHERE import_id = ? AND group_id = ?
+				), near AS (
+					SELECT DISTINCT b.territory_id FROM g JOIN public.block b
+						ON b.block && ST_Transform(ST_Expand(g.geom, ?), 4326) AND ST_DWithin(ST_Transform(b.block, 2154), g.geom, ?)
+				), shape AS (
+					SELECT b.territory_id, ST_CollectionExtract(ST_UnaryUnion(ST_Collect(ST_MakeValid(ST_Transform(b.block, 2154)))), 3) AS geom
+					FROM near JOIN public.block b ON b.territory_id = near.territory_id
+					JOIN public.territory t ON t.id = b.territory_id
+					WHERE t.archived_at IS NULL AND b.block IS NOT NULL
+					GROUP BY b.territory_id
+				)
+				SELECT s.territory_id, ST_Area(ST_Intersection(g.geom, s.geom)) / nullif(ST_Area(g.geom), 0) AS coverage,
+					ST_Distance(g.geom, s.geom) AS distance, ST_AsGeoJSON(ST_Transform(s.geom, 4326), 7) AS geometry
+				FROM g CROSS JOIN shape s
+				ORDER BY coverage DESC, distance, s.territory_id
+				""", (row, index) -> new Neighbour(row.getObject("territory_id", UUID.class), Math.min(1, row.getDouble("coverage")),
+				row.getDouble("distance"), row.getString("geometry")), importId, groupId, meters, meters);
+	}
+
 	/** Bâtiments avec logements hors de {@code excludedIds}, dont une adresse contient {@code search} (vide : tous). */
 	public FarTotals countFar(UUID importId, Collection<String> excludedIds, String search) {
 		return jdbc.queryForObject("SELECT count(*) AS buildings, coalesce(sum(h.housing_count), 0) AS housing " + FAR_FILTER,
@@ -127,6 +162,10 @@ public class HousingEstimateRepository {
 	private static final RowMapper<HousingBuildings> BUILDINGS = (row, index) -> new HousingBuildings(row.getString("group_id"),
 			row.getObject("housing_count", Integer.class), row.getBoolean("has_land_record"), row.getString("main_usage"),
 			row.getBoolean("fictive_geometry"), row.getDouble("area"));
+
+	/** @param coverage part du bâtiment dans le territoire, de 0 à 1 */
+	public record Neighbour(UUID territoryId, double coverage, double distance, String geometry) {
+	}
 
 	public record FarTotals(long buildings, long housing) {
 	}

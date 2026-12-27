@@ -1,16 +1,32 @@
 package com.teillet.territoire.controller;
 
 import com.teillet.territoire.dto.HousingControlDto;
+import com.teillet.territoire.dto.HousingCorrectionDto;
+import com.teillet.territoire.dto.HousingCorrectionRequestDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
+import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
+import com.teillet.territoire.dto.HousingMoveRequestDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
+import com.teillet.territoire.enums.AuditAction;
+import com.teillet.territoire.record.HousingCorrection;
+import com.teillet.territoire.service.IHousingCorrectionService;
 import com.teillet.territoire.service.IHousingEstimateService;
+import com.teillet.territoire.service.impl.AuditService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -22,6 +38,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class HousingController {
 	private final IHousingEstimateService housingEstimateService;
+	private final IHousingCorrectionService housingCorrectionService;
+	private final AuditService auditService;
 
 	@GetMapping("/territoires")
 	public HousingOverviewDto getOverview() {
@@ -51,5 +69,52 @@ public class HousingController {
 	public HousingFarPageDto getFar(@RequestParam(name = "recherche", defaultValue = "") String search,
 									@RequestParam(name = "page", defaultValue = "0") int page) {
 		return housingEstimateService.getFar(search, page);
+	}
+
+	@GetMapping("/batiments/{groupId}")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public HousingGroupDetailDto getGroup(@PathVariable String groupId) {
+		return housingEstimateService.getGroup(groupId);
+	}
+
+	/** Remplace la correction en vigueur, qui passe dans l'historique. */
+	@PutMapping("/batiments/{groupId}/correction")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public HousingGroupDetailDto saveCorrection(@PathVariable String groupId, @Valid @RequestBody HousingCorrectionRequestDto request,
+												Authentication authentication) {
+		housingCorrectionService.save(groupId, request, authentication.getName());
+		HousingGroupDetailDto detail = housingEstimateService.getGroup(groupId);
+		audit(AuditAction.LOGEMENTS_CORRIGES, detail);
+		return detail;
+	}
+
+	@DeleteMapping("/corrections/{correctionId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public void withdrawCorrection(@PathVariable UUID correctionId, Authentication authentication) {
+		HousingCorrection correction = housingCorrectionService.withdraw(correctionId, authentication.getName());
+		auditService.housing(AuditAction.LOGEMENTS_CORRECTION_RETIREE, name(correction.label(), correction.groupId()) + " : "
+				+ HousingCorrectionDto.of(correction).describe());
+	}
+
+	/** Reprend la correction d'un bâtiment disparu de la source sur un bâtiment actuel. */
+	@PostMapping("/corrections/{correctionId}/rattachement")
+	@PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+	public HousingGroupDetailDto moveCorrection(@PathVariable UUID correctionId, @Valid @RequestBody HousingMoveRequestDto request,
+												Authentication authentication) {
+		housingCorrectionService.move(correctionId, request.groupId(), authentication.getName());
+		HousingGroupDetailDto detail = housingEstimateService.getGroup(request.groupId());
+		audit(AuditAction.LOGEMENTS_CORRECTION_RATTACHEE, detail);
+		return detail;
+	}
+
+	private void audit(AuditAction action, HousingGroupDetailDto detail) {
+		HousingGroupDto group = detail.group();
+		String address = group.addresses().isEmpty() ? null : group.addresses().getFirst();
+		auditService.housing(action, name(address, group.id()) + (group.correction() == null ? "" : " : " + group.correction().describe()));
+	}
+
+	private static String name(String address, String groupId) {
+		return address == null ? groupId : address + " (" + groupId + ")";
 	}
 }

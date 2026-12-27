@@ -14,8 +14,10 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -81,8 +83,8 @@ final class HousingEstimator {
 			if (group.placement() == HousingPlacement.NEARBY) {
 				continue;
 			}
-			for (HousingContact contact : group.contacts()) {
-				tallies.computeIfAbsent(contact.territoryId(), id -> new Tally()).add(group);
+			for (UUID territoryId : concerned(group)) {
+				tallies.computeIfAbsent(territoryId, id -> new Tally()).add(group, territoryId);
 			}
 		}
 		return territories.stream()
@@ -91,8 +93,18 @@ final class HousingEstimator {
 				.toList();
 	}
 
+	/** Territoires que le bâtiment touche ou qui en ont une part, un bâtiment seulement proche n'en concernant aucun. */
+	static Set<UUID> concerned(HousingGroupPlacement group) {
+		Set<UUID> ids = new LinkedHashSet<>();
+		group.contacts().stream().filter(HousingContact::overlaps).forEach(contact -> ids.add(contact.territoryId()));
+		if (group.correction() != null) {
+			group.correction().parts().forEach(part -> ids.add(part.territoryId()));
+		}
+		return ids;
+	}
+
 	private static TerritoryHousingDto excluded(UUID territoryId) {
-		return new TerritoryHousingDto(territoryId, HousingStatus.EXCLUDED, null, null, 0, 0, 0, 0, 0, 0, 0);
+		return new TerritoryHousingDto(territoryId, HousingStatus.EXCLUDED, null, null, 0, 0, 0, 0, 0, 0, 0, 0);
 	}
 
 	private static final class Tally {
@@ -105,11 +117,25 @@ final class HousingEstimator {
 		private int sharedHousing;
 		private int overflow;
 		private int overflowHousing;
+		private int corrected;
+		/** Bâtiments répartis à la main, même si ce territoire n'en a rien. */
+		private int distributed;
 		private boolean fictive;
 
-		void add(HousingGroupPlacement group) {
+		void add(HousingGroupPlacement group, UUID territoryId) {
 			HousingBuildings buildings = group.buildings();
-			if (buildings.housingCount() == null) {
+			if (group.placement() == HousingPlacement.EXCLUDED) {
+				return;
+			}
+			if (group.placement() == HousingPlacement.DISTRIBUTED) {
+				distributed++;
+				housing += group.part(territoryId);
+				corrected += group.part(territoryId);
+				if (group.hasRemainder()) {
+					shared++;
+					sharedHousing += group.correction().remainder();
+				}
+			} else if (buildings.housingCount() == null) {
 				unknown++;
 				if (buildings.usage() == null && buildings.area() >= UNKNOWN_MIN_AREA) {
 					unknownToCheck++;
@@ -125,6 +151,7 @@ final class HousingEstimator {
 			} else {
 				positive++;
 				housing += buildings.housingCount();
+				corrected += group.correction() != null ? buildings.housingCount() : 0;
 				fictive |= buildings.fictiveGeometry();
 			}
 		}
@@ -133,14 +160,14 @@ final class HousingEstimator {
 			HousingStatus status = status();
 			boolean known = status != HousingStatus.UNKNOWN;
 			return new TerritoryHousingDto(territoryId, status, reliability(status), known ? housing : null, shared, sharedHousing,
-					overflow, overflowHousing, unknown, unknownToCheck, zero);
+					overflow, overflowHousing, unknown, unknownToCheck, zero, corrected);
 		}
 
 		private HousingStatus status() {
 			if (shared > 0) {
 				return HousingStatus.TO_DISTRIBUTE;
 			}
-			if (positive + zero + overflow == 0) {
+			if (positive + zero + overflow + distributed == 0) {
 				return HousingStatus.UNKNOWN;
 			}
 			return overflow + unknownToCheck > 0 ? HousingStatus.PARTIAL : HousingStatus.COMPLETE;
