@@ -7,6 +7,8 @@ import com.teillet.territoire.dto.HousingCorrectionRequestDto.PartDto;
 import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingHypothesisDto;
+import com.teillet.territoire.dto.HousingPreviewDto;
+import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.HousingSuspendedDto;
 import com.teillet.territoire.dto.TerritoryHousingDto;
@@ -14,6 +16,7 @@ import com.teillet.territoire.enums.HousingCorrectionEnd;
 import com.teillet.territoire.enums.HousingCorrectionKind;
 import com.teillet.territoire.enums.HousingOrigin;
 import com.teillet.territoire.enums.HousingPlacement;
+import com.teillet.territoire.enums.HousingPreviewState;
 import com.teillet.territoire.enums.HousingReview;
 import com.teillet.territoire.enums.HousingStatus;
 import com.teillet.territoire.exception.NotFoundException;
@@ -39,6 +42,7 @@ import org.testcontainers.utility.MountableFile;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -314,6 +318,148 @@ class HousingCorrectionIntegrationTest {
 
 		jdbc.update("UPDATE territory SET archived_at = NULL WHERE id = ?", east);
 		assertEquals(0, correction("partage").remainder());
+	}
+
+	@Test
+	void previewOfABlockGivesWhatSavingItWould() {
+		activate();
+		save("loin", null, distribution(null, 4, part(west, 6), part(east, 10)));
+		save("loin-aussi", null, request(null, HousingCorrectionKind.TOTAL, 9, 0, List.of()));
+		TerritoryHousingDto before = total(west);
+
+		// Chevauche ses propres pâtés, prend le bâtiment en débord du voisin et ceux qui étaient hors territoire
+		HousingPreviewDto preview = previewThenSave(west, 150, 0, 450, 35);
+		assertEquals(before, preview.before());
+		assertEquals(before.housingCount() + 3 + 9, preview.after().housingCount());
+		assertEquals(HousingPreviewState.COUNTED, building(preview, "proche").after());
+		assertNull(building(preview, "proche").before());
+		assertTrue(building(preview, "proche").geometry().contains("MultiPolygon"));
+		assertEquals(9, building(preview, "loin-aussi").housingCount(), "total corrigé");
+		assertEquals(HousingPreviewState.TO_DISTRIBUTE, building(preview, "deborde").after());
+		assertEquals(List.of("Est"), building(preview, "deborde").sharedWith());
+		assertTrue(preview.buildings().stream().noneMatch(item -> List.of("deux-pates", "partage", "loin").contains(item.id())), "situation inchangée");
+	}
+
+	@Test
+	void previewShowsWhatNeighboursLose() {
+		group("est-seul", 12, 250, 50, 260, 60);
+		activate();
+
+		HousingPreviewDto preview = previewThenSave(west, 245, 45, 265, 65);
+		assertEquals(List.of(new HousingPreviewDto.NeighbourChangeDto(east, "Est", 12, 0)), preview.neighbours());
+		assertEquals(1, preview.buildings().size());
+
+		// Un bord commun n'est pas un chevauchement : rien ne change
+		HousingPreviewDto edge = previewThenSave(west, 304, 10, 309, 30);
+		assertTrue(edge.buildings().isEmpty());
+		assertEquals(edge.before(), edge.after());
+	}
+
+	@Test
+	void previewOfARemovedBlock() {
+		activate();
+		List<UUID> blocks = jdbc.queryForList("SELECT id FROM block WHERE territory_id = ? ORDER BY ST_XMin(block)", UUID.class, west);
+
+		HousingPreviewDto first = previewRemoval(west, blocks.getFirst());
+		assertEquals(HousingPreviewState.OVERFLOW, building(first, "deux-pates").after());
+		assertEquals(HousingPreviewState.COUNTED, building(first, "deux-pates").before());
+		jdbc.update("DELETE FROM block WHERE id = ?", blocks.getFirst());
+		assertEquals(total(west), first.after());
+
+		HousingPreviewDto last = previewRemoval(west, blocks.getLast());
+		assertNull(building(last, "contre-la-limite").after());
+		assertEquals(HousingStatus.UNKNOWN, last.after().status());
+		jdbc.update("DELETE FROM block WHERE id = ?", blocks.getLast());
+		assertEquals(total(west), last.after(), "territoire sans pâté");
+		// Et le premier pâté d'un territoire vide
+		assertEquals(5, previewThenSave(west, 100, 0, 200, 35).after().housingCount());
+
+		assertThrows(NotFoundException.class, () -> previewRemoval(east, blocks.getFirst()));
+		assertThrows(NotFoundException.class, () -> previewRemoval(UUID.randomUUID(), blocks.getFirst()));
+	}
+
+	@Test
+	void previewKeepsManualDecisions() {
+		activate();
+		save("proche", null, request(null, HousingCorrectionKind.EXCLUSION, null, 0, List.of()));
+		save("loin-aussi", null, distribution(null, 0, part(east, 2)));
+		save("partage", null, distribution(null, 5, part(east, 20)));
+
+		HousingPreviewDto preview = previewThenSave(west, 305, 0, 440, 35);
+		assertEquals(HousingPreviewState.SET_ASIDE, building(preview, "proche").after());
+		assertEquals(HousingPreviewState.SET_ASIDE, building(preview, "loin-aussi").after());
+		assertEquals(20, building(preview, "loin").housingCount());
+		assertTrue(preview.neighbours().isEmpty());
+	}
+
+	@Test
+	void previewOutsideTheEstimateOrWithABadShape() {
+		assertTrue(service.preview(west, drawn(0, 0, 10, 10)).isEmpty(), "sans données");
+		activate();
+		HousingPreviewDto business = service.preview(shops, drawn(395, 0, 415, 35)).orElseThrow();
+		assertEquals(HousingStatus.EXCLUDED, business.after().status());
+		assertNull(business.cityMedian());
+
+		assertThrows(IllegalArgumentException.class, () -> service.preview(west, new HousingPreviewRequestDto(null, null)));
+		assertThrows(IllegalArgumentException.class, () -> service.preview(west, drawn(0, 0, 3000, 3000)));
+		assertThrows(IllegalArgumentException.class, () -> service.preview(west, new HousingPreviewRequestDto(
+				List.of(List.of(List.of(2.38, 48.69), List.of(2.381, 48.691), List.of(2.381, 48.69), List.of(2.38, 48.691))), null)), "tracé croisé");
+		configure(false, 95, 25);
+		assertTrue(service.preview(west, drawn(0, 0, 10, 10)).isEmpty(), "désactivée");
+	}
+
+	@Test
+	void medianOfTheCityOnlyCountsCompleteEstimates() {
+		UUID town = jdbc.queryForObject("SELECT city_id FROM territory WHERE id = ?", UUID.class, west);
+		int[] housing = {10, 21, 90};
+		for (int i = 0; i < housing.length; i++) {
+			block(territory("Complet " + i, town, false), 1000 + 100 * i, 0, 1050 + 100 * i, 50);
+			group("complet-" + i, housing[i], 1010 + 100 * i, 10, 1020 + 100 * i, 20);
+		}
+		activate();
+		HousingPreviewDto preview = service.preview(west, drawn(0, 0, 10, 10)).orElseThrow();
+		assertEquals(3, preview.cityTerritories(), "ni Est, à répartir, ni Ouest lui-même");
+		assertEquals(21, preview.cityMedian());
+		assertEquals("Ville", preview.city());
+		// Nombre pair : entre les deux du milieu
+		jdbc.update("DELETE FROM block WHERE territory_id = (SELECT id FROM territory WHERE name = 'Complet 2')");
+		assertEquals(16, service.preview(west, drawn(0, 0, 10, 10)).orElseThrow().cityMedian());
+	}
+
+	private HousingPreviewDto previewThenSave(UUID territoryId, int x1, int y1, int x2, int y2) {
+		Map<UUID, Integer> others = counts();
+		HousingPreviewDto preview = service.preview(territoryId, drawn(x1, y1, x2, y2)).orElseThrow();
+		assertEquals(others, counts(), "un aperçu n'enregistre rien");
+		block(territoryId, x1, y1, x2, y2);
+		assertEquals(total(territoryId), preview.after());
+		preview.neighbours().forEach(change -> {
+			assertEquals(others.get(change.id()), change.before());
+			assertEquals(total(change.id()).housingCount(), change.after());
+		});
+		return preview;
+	}
+
+	private Map<UUID, Integer> counts() {
+		Map<UUID, Integer> counts = new HashMap<>();
+		service.getOverview().territories().forEach(item -> counts.put(item.territoryId(), item.housingCount()));
+		return counts;
+	}
+
+	private HousingPreviewDto previewRemoval(UUID territoryId, UUID blockId) {
+		return service.preview(territoryId, new HousingPreviewRequestDto(null, blockId)).orElseThrow();
+	}
+
+	private static HousingPreviewDto.PreviewBuildingDto building(HousingPreviewDto preview, String id) {
+		return preview.buildings().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+	}
+
+	/** Le même rectangle que block(), tel que la carte l'envoie. */
+	private static HousingPreviewRequestDto drawn(int x1, int y1, int x2, int y2) {
+		List<List<Double>> ring = jdbc.query("""
+				SELECT ST_X(d.geom) AS x, ST_Y(d.geom) AS y
+				FROM ST_DumpPoints(ST_Transform(ST_MakeEnvelope(?, ?, ?, ?, 2154), 4326)) d ORDER BY d.path""",
+				(row, index) -> List.of(row.getDouble("x"), row.getDouble("y")), 650000 + x1, 6840000 + y1, 650000 + x2, 6840000 + y2);
+		return new HousingPreviewRequestDto(List.of(ring), null);
 	}
 
 	private HousingCorrectionDto correction(String groupId) {

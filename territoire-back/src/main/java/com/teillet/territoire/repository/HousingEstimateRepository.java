@@ -5,6 +5,7 @@ import com.teillet.territoire.record.HousingContact;
 import com.teillet.territoire.record.HousingSource;
 import com.teillet.territoire.record.HousingTerritory;
 import lombok.RequiredArgsConstructor;
+import org.locationtech.jts.geom.Polygon;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -66,6 +67,18 @@ public class HousingEstimateRepository {
 				row.getString("city"), row.getBoolean("business"), row.getString("blocks")));
 	}
 
+	/** Croise les bâtiments avec {@code shape(id, geom)}, défini avant ; paramètres : distance, import. */
+	private static final String CONTACTS = """
+			SELECT %s, shape.id AS territory_id, ST_Area(g.geom) AS area,
+				CASE WHEN ST_Intersects(g.geom, shape.geom) THEN ST_Area(ST_Intersection(g.geom, shape.geom)) ELSE 0 END AS shared_area,
+				ST_Distance(g.geom, shape.geom) AS distance
+			FROM shape
+			JOIN public.housing_group h ON ST_DWithin(h.geom, shape.geom, ?)
+			CROSS JOIN LATERAL (SELECT CASE WHEN h.valid_geometry THEN h.geom
+				ELSE ST_CollectionExtract(ST_MakeValid(h.geom), 3) END AS geom) g
+			WHERE h.import_id = ?
+			""".formatted(BUILDINGS_COLUMNS);
+
 	/** Bâtiments dans un territoire ou à cette distance au plus, une ligne par bâtiment et par territoire. */
 	public List<HousingContact> findContacts(UUID importId, int nearbyMeters) {
 		return jdbc.query("""
@@ -76,17 +89,39 @@ public class HousingEstimateRepository {
 					WHERE t.archived_at IS NULL AND b.block IS NOT NULL
 					GROUP BY t.id
 				)
-				SELECT %s, shape.id AS territory_id, ST_Area(g.geom) AS area,
-					CASE WHEN ST_Intersects(g.geom, shape.geom) THEN ST_Area(ST_Intersection(g.geom, shape.geom)) ELSE 0 END AS shared_area,
-					ST_Distance(g.geom, shape.geom) AS distance
-				FROM shape
-				JOIN public.housing_group h ON ST_DWithin(h.geom, shape.geom, ?)
-				CROSS JOIN LATERAL (SELECT CASE WHEN h.valid_geometry THEN h.geom
-					ELSE ST_CollectionExtract(ST_MakeValid(h.geom), 3) END AS geom) g
-				WHERE h.import_id = ?
-				""".formatted(BUILDINGS_COLUMNS), (row, index) -> new HousingContact(BUILDINGS.mapRow(row, index),
-				row.getObject("territory_id", UUID.class), row.getDouble("shared_area"), row.getDouble("distance")),
-				nearbyMeters, importId);
+				""" + CONTACTS, CONTACT, nearbyMeters, importId);
+	}
+
+	/**
+	 * La même chose pour un seul territoire, avec un pâté de plus ou de moins que ceux enregistrés.
+	 *
+	 * @param added   en WGS 84, null si aucun
+	 * @param removed null si aucun
+	 */
+	public List<HousingContact> findContacts(UUID importId, int nearbyMeters, UUID territoryId, Polygon added, UUID removed) {
+		return jdbc.query("""
+				WITH part AS (
+					SELECT b.block AS geom FROM public.block b
+					WHERE b.territory_id = ? AND b.block IS NOT NULL AND b.id IS DISTINCT FROM ?::uuid
+					UNION ALL
+					SELECT ST_GeomFromText(?, 4326)
+				), shape AS MATERIALIZED (
+					SELECT ?::uuid AS id, ST_CollectionExtract(ST_UnaryUnion(ST_Collect(ST_MakeValid(ST_Transform(geom, 2154)))), 3) AS geom
+					FROM part WHERE geom IS NOT NULL
+				)
+				""" + CONTACTS, CONTACT, territoryId, removed, added == null ? null : added.toText(), territoryId, nearbyMeters, importId);
+	}
+
+	/** Emprises de ces bâtiments, en GeoJSON. */
+	public Map<String, String> findGeometries(UUID importId, Collection<String> ids) {
+		Map<String, String> geometries = new HashMap<>();
+		if (!ids.isEmpty()) {
+			jdbc.query("SELECT group_id, ST_AsGeoJSON(ST_Transform(geom, 4326), 6) AS geometry FROM public.housing_group WHERE import_id = ? AND group_id = ANY (?)",
+					row -> {
+						geometries.put(row.getString("group_id"), row.getString("geometry"));
+					}, importId, textArray(ids));
+		}
+		return geometries;
 	}
 
 	/** Ces bâtiments, sans ceux qui ne sont pas dans l'import. */
@@ -162,6 +197,9 @@ public class HousingEstimateRepository {
 	private static final RowMapper<HousingBuildings> BUILDINGS = (row, index) -> new HousingBuildings(row.getString("group_id"),
 			row.getObject("housing_count", Integer.class), row.getBoolean("has_land_record"), row.getString("main_usage"),
 			row.getBoolean("fictive_geometry"), row.getDouble("area"));
+
+	private static final RowMapper<HousingContact> CONTACT = (row, index) -> new HousingContact(BUILDINGS.mapRow(row, index),
+			row.getObject("territory_id", UUID.class), row.getDouble("shared_area"), row.getDouble("distance"));
 
 	/** @param coverage part du bâtiment dans le territoire, de 0 à 1 */
 	public record Neighbour(UUID territoryId, double coverage, double distance, String geometry) {

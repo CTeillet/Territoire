@@ -5,6 +5,7 @@ import {
   HousingGroup,
   HousingGroupDetail,
   HousingOverview,
+  HousingPreview,
   HousingSettings,
 } from "@/models/housing";
 import { apiErrorMessage } from "@/utils/api-error";
@@ -36,6 +37,27 @@ export const fetchHousingBuildings = (territoryId: string) =>
     {},
     "Impossible de charger les bâtiments du territoire"
   );
+
+/**
+ * Effet d'un pâté sur les logements, sans rien enregistrer ; null si l'estimation est désactivée ou sans données.
+ * `body` : HousingPreviewRequest en JSON.
+ */
+export async function fetchHousingPreview(
+  territoryId: string,
+  body: string,
+  signal: AbortSignal
+): Promise<HousingPreview | null> {
+  const response = await authFetch(
+    `${API_URL}/territoires/${territoryId}/apercu`,
+    { method: "POST", body, signal }
+  );
+  if (!response.ok) {
+    throw new Error(
+      await apiErrorMessage(response, "Impossible d'estimer les logements")
+    );
+  }
+  return response.status === 204 ? null : response.json();
+}
 
 export const fetchHousingControl = () =>
   apiRequest<HousingControl>(

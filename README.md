@@ -219,6 +219,8 @@ Une correction manuelle (administrateurs et superviseurs) passe avant ce calcul 
 
 Une répartition proposée par l'application n'est jamais comptée avant d'avoir été validée. Tout se fait sur la fiche du bâtiment, ouverte depuis « Contrôle des logements » : carte, sources, propositions, saisie et historique. Les corrections à revoir ou à rattacher y ont leur onglet.
 
+Pendant le dessin d'un pâté (administrateurs et superviseurs), l'effet sur ce nombre s'affiche dès trois points, sans rien enregistrer : total avant et après, bâtiments concernés colorés sur la carte, territoires voisins touchés, médiane des autres territoires de la ville à l'estimation complète. Le pâté fermé reste modifiable jusqu'à « Enregistrer le pâté » ; une suppression montre le même aperçu avant sa confirmation. Sans données de logements, le dessin marche de la même façon, sans aperçu. Un tracé vide ou qui se croise est refusé.
+
 Une ligne inexploitable est mise de côté avec son motif (`housing_import_reject`). Un fichier tronqué, sans une colonne attendue, avec une clé en double ou sans l'une des communes demandées est refusé en entier, sans rien laisser en base. Un nombre de logements absent reste inconnu : il n'est jamais remplacé par zéro.
 
 Sur le VPS, dans le dossier de `docker-compose.yml`, l'archive étant dans `./logements` et lisible par tous (`chmod a+r`, le conteneur ne tourne pas en root) :

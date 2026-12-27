@@ -27,6 +27,10 @@ export const canManageAssignments = (role?: Role | null): boolean =>
 export const canManageTerritoryCards = (role?: Role | null): boolean =>
   role === "ADMIN" || role === "SUPERVISEUR";
 
+/** Dessin des pâtés d'un territoire (cf. BlockController). */
+export const canDrawBlocks = (role?: Role | null): boolean =>
+  role === "ADMIN" || role === "SUPERVISEUR";
+
 /** Création, modification et suppression de personnes (cf. PersonController). */
 export const canManagePersons = (role?: Role | null): boolean =>
   role === "ADMIN" || role === "SUPERVISEUR";

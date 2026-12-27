@@ -13,6 +13,8 @@ import {
 } from "../test-utils";
 import { Territory, TerritoryCollection } from "@/models/territory";
 import { toast } from "sonner";
+import { territoryHousing } from "../mocks/housing";
+import { HousingPreview } from "@/models/housing";
 
 vi.mock("next/dynamic", () => import("../mocks/leaflet-dynamic"));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -26,7 +28,7 @@ vi.mock("@/components/territory/map-fit-bounds", () => ({
   ),
 }));
 vi.mock("@/components/territory/id/geoman-controls", () => ({
-  GeomanControl: () => null,
+  GeomanControl: () => <div data-testid="outils" />,
 }));
 
 // Carte d'édition : react-leaflet simulé (la carte appelle whenReady avec une carte factice)
@@ -375,122 +377,286 @@ describe("Carte d'édition d'un territoire", () => {
     );
   });
 
-  it("enregistre un pâté dessiné puis recharge le territoire", async () => {
-    const api = mockApi({
-      "POST /api/territoires/t1/pate": {},
-      "GET /api/territoires/t1": { id: "t1" },
-    });
-    renderWithStore(
-      <TerritoryIdMap territory={territory([])} city={TEST_CITY} />
-    );
-    await waitFor(() => expect(fakeMap.handlers["pm:create"]).toBeDefined());
-
-    const drawn = {
-      getLatLngs: () => [
-        [
-          { lat: 48.1, lng: -1.6 },
-          { lat: 48.2, lng: -1.7 },
-        ],
-      ],
+  const PREVIEW = "POST /api/logements/territoires/t1/apercu";
+  const previewOf = (extra: Partial<HousingPreview> = {}): HousingPreview => ({
+    before: territoryHousing({ housingCount: 120 }),
+    after: territoryHousing({ housingCount: 185 }),
+    city: "Rennes",
+    cityMedian: 150,
+    cityTerritories: 12,
+    neighbours: [{ id: "t2", name: "314", before: 80, after: 15 }],
+    buildings: (
+      [
+        ["COUNTED", []],
+        ["TO_DISTRIBUTE", ["314", "R-9"]],
+        ["OVERFLOW", []],
+        ["UNKNOWN", []],
+        ["ZERO", []],
+        [null, []],
+      ] as const
+    ).map(([after, sharedWith], index) => ({
+      id: `g${index}`,
+      housingCount: 5,
+      before: null,
+      after,
+      sharedWith: [...sharedWith],
+      geometry: { type: "MultiPolygon", coordinates: [] },
+    })),
+    ...extra,
+  });
+  const POINTS = [
+    [48.1, -1.6],
+    [48.2, -1.7],
+    [48.2, -1.6],
+  ];
+  /** Couche dessinée : ses points, ses gestionnaires et sa modification par Geoman. */
+  const drawnLayer = (points: number[][], closed = true) => {
+    const latLngs = () => points.map(([lat, lng]) => ({ lat, lng }));
+    const handlers: Record<string, () => void> = {};
+    return {
+      points,
+      handlers,
+      getLatLngs: () => (closed ? [latLngs()] : latLngs()),
+      on: (event: string, handler: () => void) => {
+        handlers[event] = handler;
+      },
+      pm: { enable: vi.fn() },
       remove: vi.fn(),
     };
-    await act(async () => fakeMap.handlers["pm:create"]({ layer: drawn }));
+  };
+  const openMap = async (
+    features: unknown[] = [],
+    role: Parameters<typeof renderWithStore>[1] = "ADMIN"
+  ) => {
+    renderWithStore(
+      <TerritoryIdMap territory={territory(features)} city={TEST_CITY} />,
+      role
+    );
+    await waitFor(() => expect(fakeMap.handlers["pm:create"]).toBeDefined());
+  };
+  /** Comme Geoman : le pâté créé d'abord, la fin du dessin ensuite. */
+  const draw = async (layer: unknown) =>
+    act(async () => {
+      fakeMap.handlers["pm:drawstart"]({ workingLayer: drawnLayer([], false) });
+      fakeMap.handlers["pm:create"]({ layer });
+      fakeMap.handlers["pm:drawend"]({});
+    });
+  const callsOf = (api: ReturnType<typeof mockApi>, url: string) =>
+    api.mock.calls.filter(([target]) => target === url);
+  const PREVIEW_URL = PREVIEW.split(" ")[1];
+  const BLOCK_URL = "/api/territoires/t1/pate";
 
-    const post = api.mock.calls.find(([, init]) => init?.method === "POST")!;
-    expect(post[0]).toBe("/api/territoires/t1/pate");
+  it("montre l'effet d'un pâté, puis l'enregistre après confirmation seulement", async () => {
+    const api = mockApi({
+      [PREVIEW]: previewOf(),
+      [`POST ${BLOCK_URL}`]: {},
+      "GET /api/territoires/t1": { id: "t1" },
+    });
+    await openMap();
+    expect(screen.getByTestId("outils")).toBeInTheDocument();
+    const layer = drawnLayer(POINTS);
+    await draw(layer);
+
+    expect(layer.pm.enable).toHaveBeenCalled();
+    expect(screen.queryByTestId("outils"), "un pâté à la fois").toBeNull();
+    const panel = within(
+      await screen.findByRole("region", { name: "Aperçu du pâté" })
+    );
+    expect(await panel.findByText("185")).toBeInTheDocument();
+    expect(panel.getByText("(+65)")).toBeInTheDocument();
+    expect(
+      panel.getByText("1 bâtiment à répartir avec 314, R-9, non compté")
+    ).toBeInTheDocument();
+    expect(panel.getByText(/en partie hors du territoire/)).toBeInTheDocument();
+    expect(panel.getByText(/sans nombre de logements/)).toBeInTheDocument();
+    expect(panel.getByText(/désormais/)).toBeInTheDocument();
+    expect(panel.getByText("Territoire 314 : 80 → 15")).toBeInTheDocument();
+    expect(
+      panel.getByText(/Médiane à Rennes : 150 logements \(12 territoires/)
+    ).toBeInTheDocument();
+    // Tous les bâtiments changés, sauf celui qui n'a aucun logement
+    expect(
+      screen.getAllByTestId("geojson").at(-1),
+      "bâtiments colorés"
+    ).toHaveTextContent("5");
+    expect(callsOf(api, BLOCK_URL)).toHaveLength(0);
+
+    // Un point déplacé : nouvel aperçu, et c'est ce tracé qui est enregistré
+    layer.points[0] = [48.15, -1.65];
+    act(() => layer.handlers["pm:edit"]());
+    await waitFor(() => expect(callsOf(api, PREVIEW_URL)).toHaveLength(2));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Enregistrer le pâté" })
+    );
+    const [post] = callsOf(api, BLOCK_URL);
     expect(JSON.parse(String(post[1]?.body))).toEqual({
       coordinates: [
         [
-          [-1.6, 48.1],
+          [-1.65, 48.15],
           [-1.7, 48.2],
+          [-1.6, 48.2],
         ],
       ],
     });
-    expect(drawn.remove).toHaveBeenCalled();
-    expect(api).toHaveBeenCalledWith("/api/territoires/t1");
-  });
-
-  it("journalise l'échec de l'enregistrement d'un pâté et ignore une forme invalide", async () => {
-    mockApi({
-      "POST /api/territoires/t1/pate": jsonResponse(
-        { status: 400, error: "Polygone invalide" },
-        400
-      ),
-    });
-    renderWithStore(
-      <TerritoryIdMap territory={territory([])} city={TEST_CITY} />
-    );
-    await waitFor(() => expect(fakeMap.handlers["pm:create"]).toBeDefined());
-
-    await act(async () => fakeMap.handlers["pm:create"]({ layer: {} }));
-    const drawn = {
-      getLatLngs: () => [[{ lat: 48.1, lng: -1.6 }]],
-      remove: vi.fn(),
-    };
-    await act(async () => fakeMap.handlers["pm:create"]({ layer: drawn }));
-
-    expect(console.error).toHaveBeenCalledWith(
-      "❌ Erreur lors de l'ajout du bloc :",
-      "Polygone invalide"
-    );
-    // Motif affiché à l'utilisateur, sans le JSON de la réponse
-    expect(toast.error).toHaveBeenCalledWith("Polygone invalide");
-    expect(drawn.remove).not.toHaveBeenCalled();
-  });
-
-  it("supprime un pâté depuis son popup", async () => {
-    const api = mockApi({
-      "DELETE /api/territoires/t1/pate/b1": {},
-      "GET /api/territoires/t1": { id: "t1" },
-    });
-    renderWithStore(
-      <TerritoryIdMap territory={territory([block("b1")])} city={TEST_CITY} />
-    );
-    await waitFor(() => expect(layers.length).toBeGreaterThan(0));
-
-    const layer = layers.at(-1)!;
-    const holder = document.createElement("div");
-    holder.innerHTML = layer.popup as string;
-    document.body.appendChild(holder);
-    act(() => layer.handlers.popupopen({}));
-    await userEvent.click(screen.getByText("Supprimer"));
-
-    await waitFor(() =>
-      expect(api).toHaveBeenCalledWith("/api/territoires/t1/pate/b1", {
-        method: "DELETE",
-      })
-    );
     expect(layer.remove).toHaveBeenCalled();
-    holder.remove();
+    expect(api).toHaveBeenCalledWith("/api/territoires/t1");
+    expect(screen.queryByRole("region", { name: "Aperçu du pâté" })).toBeNull();
   });
 
-  it("journalise l'échec de la suppression d'un pâté", async () => {
-    mockApi({
-      "DELETE /api/territoires/t1/pate/b1": jsonResponse(
-        { status: 404, error: "Introuvable" },
-        404
-      ),
+  it("estime pendant le tracé, en ignorant les réponses tardives", async () => {
+    const answers: ((value: Response) => void)[] = [];
+    const signals: AbortSignal[] = [];
+    const api = mockApi({});
+    api.mockImplementation((url, init) => {
+      if (url !== PREVIEW_URL) return Promise.resolve(jsonResponse({}, 404));
+      signals.push(init!.signal!);
+      return new Promise((resolve) => answers.push(resolve));
     });
-    renderWithStore(
-      <TerritoryIdMap territory={territory([block("b1")])} city={TEST_CITY} />
-    );
-    await waitFor(() => expect(layers.length).toBeGreaterThan(0));
+    await openMap();
+    const line = drawnLayer(POINTS.slice(0, 2), false);
+    act(() => fakeMap.handlers["pm:drawstart"]({ workingLayer: line }));
+    act(() => line.handlers["pm:vertexadded"]());
+    expect(screen.queryByRole("region")).toBeNull();
 
-    const layer = layers.at(-1)!;
-    const holder = document.createElement("div");
-    holder.innerHTML = layer.popup as string;
-    document.body.appendChild(holder);
-    act(() => layer.handlers.popupopen({}));
-    await userEvent.click(screen.getByText("Supprimer"));
+    line.points.push(POINTS[2]);
+    act(() => line.handlers["pm:vertexadded"]());
+    await waitFor(() => expect(answers).toHaveLength(1));
+    line.points.push([48.05, -1.6]);
+    act(() => line.handlers["pm:vertexadded"]());
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(signals[0].aborted).toBe(true);
 
-    await waitFor(() =>
-      expect(console.error).toHaveBeenCalledWith(
-        "❌ Erreur lors de la suppression du bloc :",
-        "Introuvable"
+    await act(async () =>
+      answers[1](
+        jsonResponse(
+          previewOf({ after: territoryHousing({ housingCount: 90 }) })
+        )
       )
     );
+    await act(async () => answers[0](jsonResponse(previewOf())));
+    expect(screen.getByText("90")).toBeInTheDocument();
+    expect(screen.getByText("(−30)")).toBeInTheDocument();
+    expect(screen.queryByText("185")).toBeNull();
+    // Rien à confirmer tant que le tracé est ouvert
+    expect(screen.queryByRole("button", { name: /Enregistrer/ })).toBeNull();
+
+    act(() => fakeMap.handlers["pm:drawend"]({}));
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("n'invente pas de zéro et signale une zone d'activités", async () => {
+    mockApi({
+      [PREVIEW]: previewOf({
+        after: territoryHousing({ status: "UNKNOWN", housingCount: null }),
+        neighbours: [{ id: "t2", name: "314", before: 8, after: null }],
+        cityMedian: null,
+        buildings: [],
+      }),
+    });
+    await openMap();
+    await draw(drawnLayer(POINTS));
+    expect(await screen.findByText(/Rien ne change/)).toBeInTheDocument();
+    expect(screen.queryByText("→")).toBeNull();
+    expect(screen.queryByText(/\(\+/)).toBeNull();
+    expect(
+      screen.getByText("Territoire 314 : 8 → inconnu")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Médiane/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+
+    mockApi({
+      [PREVIEW]: previewOf({
+        after: territoryHousing({ status: "EXCLUDED", housingCount: null }),
+      }),
+    });
+    await draw(drawnLayer(POINTS));
+    expect(await screen.findByText(/hors de l'estimation/)).toBeInTheDocument();
+  });
+
+  it("laisse dessiner sans données de logements, ou si l'aperçu échoue", async () => {
+    const save = {
+      [`POST ${BLOCK_URL}`]: jsonResponse({ error: "Polygone invalide" }, 400),
+    };
+    mockApi({ ...save, [PREVIEW]: new Response(null, { status: 204 }) });
+    await openMap();
+    const layer = drawnLayer(POINTS);
+    await draw(layer);
+    await waitFor(() => expect(screen.queryByText(/Calcul/)).toBeNull());
+    await userEvent.click(
+      screen.getByRole("button", { name: "Enregistrer le pâté" })
+    );
+    // Refusé : le tracé reste, pour être corrigé
+    expect(toast.error).toHaveBeenCalledWith("Polygone invalide");
+    expect(layer.remove).not.toHaveBeenCalled();
+
+    const failing = mockApi({
+      [PREVIEW]: jsonResponse({ error: "Pâté trop grand" }, 400),
+    });
+    layer.points[0] = [48.11, -1.65];
+    act(() => layer.handlers["pm:edit"]());
+    expect(await screen.findByText("Pâté trop grand")).toBeInTheDocument();
+
+    failing.mockRejectedValue(new TypeError("réseau"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Enregistrer le pâté" })
+    );
+    expect(toast.error).toHaveBeenCalledWith("Serveur injoignable, réessayez");
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(layer.remove).toHaveBeenCalled();
+    expect(screen.getByTestId("outils")).toBeInTheDocument();
+  });
+
+  it("ignore une forme sans points", async () => {
+    await openMap();
+    await act(async () => fakeMap.handlers["pm:create"]({ layer: {} }));
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("montre l'effet d'une suppression avant de la confirmer", async () => {
+    const api = mockApi({
+      [PREVIEW]: previewOf({ after: territoryHousing({ housingCount: 60 }) }),
+      [`DELETE ${BLOCK_URL}/b1`]: jsonResponse({ error: "Introuvable" }, 404),
+    });
+    await openMap([block("b1")]);
+    const layer = layers.at(-1)!;
+
+    // Pendant un dessin, un clic sur un pâté pose un point
+    const line = drawnLayer([], false);
+    act(() => fakeMap.handlers["pm:drawstart"]({ workingLayer: line }));
+    act(() => layer.handlers.click({}));
+    expect(screen.queryByText("Supprimer ce pâté ?")).toBeNull();
+    act(() => fakeMap.handlers["pm:drawend"]({}));
+
+    act(() => layer.handlers.click({}));
+    expect(await screen.findByText("(−60)")).toBeInTheDocument();
+    expect(JSON.parse(String(callsOf(api, PREVIEW_URL)[0][1]?.body))).toEqual({
+      removedBlockId: "b1",
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(layer.setStyle).toHaveBeenLastCalledWith({ color: "blue" });
+
+    act(() => layer.handlers.click({}));
+    const confirm = () =>
+      userEvent.click(
+        screen.getByRole("button", { name: "Supprimer le pâté" })
+      );
+    await confirm();
     expect(toast.error).toHaveBeenCalledWith("Introuvable");
-    holder.remove();
+    expect(layer.remove).not.toHaveBeenCalled();
+
+    const next = mockApi({
+      [`DELETE ${BLOCK_URL}/b1`]: {},
+      "GET /api/territoires/t1": { id: "t1" },
+    });
+    await confirm();
+    expect(next).toHaveBeenCalledWith(`${BLOCK_URL}/b1`, { method: "DELETE" });
+    expect(layer.remove).toHaveBeenCalled();
+  });
+
+  it("ne propose ni dessin ni suppression aux autres rôles", async () => {
+    await openMap([block("b1")], "GESTIONNAIRE");
+    expect(screen.queryByTestId("outils")).toBeNull();
+    expect(layers.at(-1)?.handlers.click).toBeUndefined();
   });
 
   it("signale un GeoJSON illisible et affiche la carte sans pâtés", () => {

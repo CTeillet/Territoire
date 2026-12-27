@@ -5,10 +5,13 @@ import com.teillet.territoire.dto.HousingFarPageDto;
 import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
+import com.teillet.territoire.dto.HousingPreviewDto;
+import com.teillet.territoire.dto.HousingPreviewRequestDto;
 import com.teillet.territoire.record.HousingEstimates;
 import com.teillet.territoire.record.HousingGroupPlacement;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Estimation du nombre de logements par territoire, calculée à la demande depuis la version active des données. */
@@ -25,6 +28,9 @@ public interface IHousingEstimateService {
 
 	/** Bâtiment avec ses sources, ses propositions, sa correction et son historique. */
 	HousingGroupDetailDto getGroup(String groupId);
+
+	/** Logements du territoire si ce changement était enregistré ; vide si l'estimation est désactivée ou sans données. */
+	Optional<HousingPreviewDto> preview(UUID territoryId, HousingPreviewRequestDto request);
 
 	/** Résultat du calcul ; introuvable si l'estimation est désactivée ou sans données. */
 	HousingEstimates getEstimates();

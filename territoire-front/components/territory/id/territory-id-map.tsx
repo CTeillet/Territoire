@@ -17,7 +17,9 @@ import {
   Layer,
   LeafletEvent,
   Map,
+  Path,
   PathOptions,
+  Polygon as DrawnPolygon,
 } from "leaflet";
 import {
   PolygonProperties,
@@ -42,11 +44,31 @@ import MapUpdater from "@/components/territory/map-updater";
 import { MapBackground } from "@/components/map/ign-base-layer";
 import { useSidebar } from "@/components/ui/sidebar";
 import { City } from "@/models/city";
+import { HousingPreviewPanel } from "@/components/housing/housing-preview-panel";
+import { useHousingPreview } from "@/hooks/use-housing-preview";
+import {
+  HOUSING_PREVIEW_COLOR,
+  HousingPreviewRequest,
+  previewGroup,
+} from "@/models/housing";
+import { canDrawBlocks } from "@/models/role";
 import { MAP_MAX_ZOOM } from "@/lib/ign-plan";
 
-interface GeomanCreateEvent extends LeafletEvent {
-  layer: Layer & { getLatLngs: () => LatLng[][] }; // Le layer est un polygone avec `getLatLngs()`
-}
+type DrawnLayer = DrawnPolygon;
+
+/** Pâté qui attend une confirmation : dessiné, ou à supprimer. */
+type Pending =
+  | { kind: "draft"; layer: DrawnLayer }
+  | { kind: "removal"; blockId: string; layer: Path };
+
+/** Points du tracé [lng, lat] ; null sous trois points. Une ligne tant qu'il est ouvert, un polygone ensuite. */
+const ringOf = (layer: DrawnLayer): number[][] | null => {
+  const points = layer.getLatLngs().flat(2) as LatLng[];
+  return points.length < 3 ? null : points.map(({ lng, lat }) => [lng, lat]);
+};
+
+const blockStyle: PathOptions = { color: "blue" };
+const removedBlockStyle: PathOptions = { color: "#dc2626" };
 
 /**
  * Gris neutre, pour que seul le territoire affiché ressorte. Un gris clair à bordure fine ne se voyait pas : les
@@ -190,146 +212,218 @@ const TerritoryMap = ({
     }
   }, [territory.geojson, bounds, concaveHullCoords.length]);
 
+  const canDraw = canDrawBlocks(
+    useAppSelector((state) => state.auth.user?.role)
+  );
+  // Tracé en cours ou provisoire ; null tant qu'il n'a pas trois points
+  const [ring, setRing] = useState<number[][] | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Lu par les gestionnaires Leaflet, posés une seule fois
+  const busy = useRef(false);
+  const drafted = useRef(false);
+
+  const request = useMemo<HousingPreviewRequest | null>(() => {
+    if (pending?.kind === "removal") return { removedBlockId: pending.blockId };
+    return ring && { coordinates: [ring] };
+  }, [pending, ring]);
+  const { preview, error, loading } = useHousingPreview(territory.id, request);
+
+  const previewBuildings = useMemo<FeatureCollection>(
+    () => ({
+      type: "FeatureCollection",
+      features: (preview?.buildings ?? []).flatMap((building) => {
+        const group = previewGroup(building);
+        return group
+          ? [
+              {
+                type: "Feature" as const,
+                geometry: building.geometry,
+                properties: { color: HOUSING_PREVIEW_COLOR[group] },
+              },
+            ]
+          : [];
+      }),
+    }),
+    [preview]
+  );
+
   const handleMapCreated = (map: Map) => {
     mapRef.current = map;
+    map.on("pm:drawstart", handleDrawStart);
+    map.on("pm:drawend", handleDrawEnd);
     map.on("pm:create", handleCreate);
   };
 
-  const handleDeleteBlock = async (blockId: string) => {
-    const response = await authFetch(
-      `/api/territoires/${territory.id}/pate/${blockId}`,
-      {
-        method: "DELETE",
-      }
-    );
-
-    if (!response.ok) {
-      const message = await apiErrorMessage(
-        response,
-        "Impossible de supprimer le pâté"
-      );
-      console.error("❌ Erreur lors de la suppression du bloc :", message);
-      toast.error(message);
-      return;
-    }
-
-    // Rafraîchir le territoire dans Redux pour récupérer la mise à jour
-    dispatch(fetchTerritoryById(territory.id));
-    setGeoJsonKey((prevKey) => prevKey + 1); // Force le re-render
+  const handleDrawStart = ({ workingLayer }: { workingLayer: Layer }) => {
+    busy.current = true;
+    const update = () => setRing(ringOf(workingLayer as DrawnLayer));
+    workingLayer.on("pm:vertexadded", update);
+    workingLayer.on("pm:vertexremoved", update);
   };
 
-  const handleCreate = async (e: GeomanCreateEvent) => {
-    const { layer } = e;
+  /** Dessin abandonné, ou terminé : pm:create est alors déjà passé, et le tracé attend sa confirmation. */
+  const handleDrawEnd = () => {
+    if (drafted.current) return;
+    busy.current = false;
+    setRing(null);
+  };
+
+  /** Pâté fermé : provisoire et modifiable jusqu'à sa confirmation. */
+  const handleCreate = ({ layer }: { layer: DrawnLayer }) => {
     if (!layer.getLatLngs) return;
+    busy.current = true;
+    drafted.current = true;
+    layer.pm.enable({ allowSelfIntersection: false, snappable: false });
+    layer.on("pm:edit", () => setRing(ringOf(layer)));
+    setPending({ kind: "draft", layer });
+    setRing(ringOf(layer));
+  };
 
-    // Création de l'objet GeoJSON
-    const newPolygon = {
-      coordinates: [
-        layer.getLatLngs()[0].map((latlng: LatLng) => [latlng.lng, latlng.lat]),
-      ],
-    };
+  const finish = () => {
+    busy.current = false;
+    drafted.current = false;
+    setPending(null);
+    setRing(null);
+  };
 
-    const response = await authFetch(`/api/territoires/${territory.id}/pate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newPolygon),
-    });
+  const cancel = () => {
+    if (pending?.kind === "draft") pending.layer.remove();
+    else pending?.layer.setStyle(blockStyle);
+    finish();
+  };
 
-    if (!response.ok) {
-      const message = await apiErrorMessage(
-        response,
-        "Impossible d'ajouter le pâté"
-      );
-      console.error("❌ Erreur lors de l'ajout du bloc :", message);
-      toast.error(message);
-      return;
+  const confirm = async () => {
+    if (!pending) return;
+    const adding = pending.kind === "draft";
+    const url = `/api/territoires/${territory.id}/pate`;
+    setSaving(true);
+    try {
+      const response = adding
+        ? await authFetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ coordinates: [ringOf(pending.layer)] }),
+          })
+        : await authFetch(`${url}/${pending.blockId}`, { method: "DELETE" });
+      if (!response.ok) {
+        toast.error(
+          await apiErrorMessage(
+            response,
+            adding
+              ? "Impossible d'ajouter le pâté"
+              : "Impossible de supprimer le pâté"
+          )
+        );
+        return;
+      }
+      pending.layer.remove();
+      finish();
+      // Rafraîchir le territoire dans Redux pour récupérer la mise à jour
+      dispatch(fetchTerritoryById(territory.id));
+      setGeoJsonKey((prevKey) => prevKey + 1); // Force le re-render
+    } catch {
+      // Coupure réseau : le tracé reste en place pour réessayer
+      toast.error("Serveur injoignable, réessayez");
+    } finally {
+      setSaving(false);
     }
-
-    // Rafraîchir le territoire dans Redux
-    dispatch(fetchTerritoryById(territory.id));
-    setGeoJsonKey((prevKey) => prevKey + 1); // Force le re-render
-
-    // Supprimer immédiatement le polygone du layer d'édition
-    layer.remove();
   };
 
   const onEachBlock = (feature: Feature, layer: Layer) => {
-    if (!feature.properties) return;
-
-    layer.bindPopup(
-      `<div>
-                <p>Supprimer ce pâté ?</p>
-                <button id="delete-block-${feature.properties.id}" style="color: white; background-color: red; border: none; padding: 5px; cursor: pointer;">
-                    Supprimer
-                </button>
-            </div>`
-    );
-
-    layer.on("popupopen", () => {
-      const deleteButton = document.getElementById(
-        `delete-block-${feature.properties?.id}`
-      );
-      if (deleteButton) {
-        deleteButton.addEventListener("click", () => {
-          handleDeleteBlock(feature.properties?.id);
-          layer.remove(); // Supprime immédiatement l'élément de la carte
-        });
-      }
+    const blockId = feature.properties?.id;
+    if (!canDraw || !blockId) return;
+    layer.on("click", () => {
+      // Un clic pendant un dessin y pose un point
+      if (busy.current) return;
+      busy.current = true;
+      (layer as Path).setStyle(removedBlockStyle);
+      setPending({ kind: "removal", blockId, layer: layer as Path });
     });
   };
 
   return (
-    <MapContainer
-      // @ts-expect-error ce code marche parfaitement alors que le type est incorrect
-      whenReady={(event: LeafletEvent) => handleMapCreated(event.target as Map)}
-      ref={mapRef}
-      bounds={bounds}
-      maxZoom={MAP_MAX_ZOOM}
-      style={{ zIndex: 0 }}
-      className="h-[60svh] w-full overflow-hidden rounded-xl border shadow-sm md:h-[800px]"
-    >
-      <MapUpdater isSidebarOpen={sidebar.state === "expanded"} />{" "}
-      {/* Ajout pour gérer la sidebar */}
-      <MapBackground view="TERRITORY" />
-      <LayersControl position="topright">
-        {/* Couches spécifiques à l'application */}
-        <LayersControl.Overlay name="Territoire" checked>
-          <LayerGroup>
-            <GeoJSON
-              data={concaveHullFeature}
-              style={{ color: "red", weight: 2, fillOpacity: 0.1 }}
-            />
-          </LayerGroup>
-        </LayersControl.Overlay>
-
-        <LayersControl.Overlay name="Pâtés" checked>
-          <LayerGroup key={geoJsonKey}>
-            <GeoJSON
-              data={blockFeatures}
-              style={{ color: "blue" }}
-              onEachFeature={onEachBlock}
-            />
-          </LayerGroup>
-        </LayersControl.Overlay>
-
-        <LayersControl.Overlay name="Autres territoires" checked>
-          {/* Volet sous celui des couches (z-index 400) : les autres territoires restent sous le territoire et ses
-              pâtés, même réaffichés depuis le contrôle des couches */}
-          <Pane name="autres-territoires" style={{ zIndex: 350 }}>
+    <div className="relative isolate">
+      <MapContainer
+        // @ts-expect-error ce code marche parfaitement alors que le type est incorrect
+        whenReady={(event: LeafletEvent) =>
+          handleMapCreated(event.target as Map)
+        }
+        ref={mapRef}
+        bounds={bounds}
+        maxZoom={MAP_MAX_ZOOM}
+        style={{ zIndex: 0 }}
+        className="h-[60svh] w-full overflow-hidden rounded-xl border shadow-sm md:h-[800px]"
+      >
+        <MapUpdater isSidebarOpen={sidebar.state === "expanded"} />{" "}
+        {/* Ajout pour gérer la sidebar */}
+        <MapBackground view="TERRITORY" />
+        <LayersControl position="topright">
+          {/* Couches spécifiques à l'application */}
+          <LayersControl.Overlay name="Territoire" checked>
             <LayerGroup>
-              {otherTerritories && (
-                <GeoJSON
-                  data={otherTerritories}
-                  style={otherTerritoryStyle}
-                  onEachFeature={onEachOtherTerritory}
-                />
-              )}
+              <GeoJSON
+                data={concaveHullFeature}
+                style={{ color: "red", weight: 2, fillOpacity: 0.1 }}
+              />
             </LayerGroup>
-          </Pane>
-        </LayersControl.Overlay>
-      </LayersControl>
-      <GeomanControl position="topleft" oneBlock />
-    </MapContainer>
+          </LayersControl.Overlay>
+
+          <LayersControl.Overlay name="Pâtés" checked>
+            <LayerGroup key={geoJsonKey}>
+              <GeoJSON
+                data={blockFeatures}
+                style={blockStyle}
+                onEachFeature={onEachBlock}
+              />
+            </LayerGroup>
+          </LayersControl.Overlay>
+
+          <LayersControl.Overlay name="Autres territoires" checked>
+            {/* Volet sous celui des couches (z-index 400) : les autres territoires restent sous le territoire et ses
+              pâtés, même réaffichés depuis le contrôle des couches */}
+            <Pane name="autres-territoires" style={{ zIndex: 350 }}>
+              <LayerGroup>
+                {otherTerritories && (
+                  <GeoJSON
+                    data={otherTerritories}
+                    style={otherTerritoryStyle}
+                    onEachFeature={onEachOtherTerritory}
+                  />
+                )}
+              </LayerGroup>
+            </Pane>
+          </LayersControl.Overlay>
+        </LayersControl>
+        {previewBuildings.features.length > 0 && (
+          <GeoJSON
+            // react-leaflet ne redessine pas des données changées
+            key={JSON.stringify(
+              preview?.buildings.map(({ id, after }) => [id, after])
+            )}
+            data={previewBuildings}
+            style={(feature) => ({
+              color: feature?.properties.color,
+              weight: 2,
+              fillOpacity: 0.5,
+            })}
+            interactive={false}
+          />
+        )}
+        {canDraw && !pending && <GeomanControl position="topleft" oneBlock />}
+      </MapContainer>
+      {(pending || ring) && (
+        <HousingPreviewPanel
+          mode={pending?.kind ?? "drawing"}
+          preview={preview}
+          error={error}
+          loading={loading}
+          saving={saving}
+          onConfirm={confirm}
+          onCancel={cancel}
+        />
+      )}
+    </div>
   );
 };
 

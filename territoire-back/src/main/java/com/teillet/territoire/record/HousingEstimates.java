@@ -10,9 +10,10 @@ import java.util.UUID;
 /**
  * Résultat d'un calcul sur tous les territoires.
  *
+ * @param contacts  croisements dont viennent les bâtiments, pour rejouer le calcul avec un pâté de plus ou de moins
  * @param suspended corrections en vigueur dont le bâtiment n'est plus dans la source
  */
 public record HousingEstimates(HousingSource source, Instant computedAt, int coveragePercent, int nearbyMeters,
 							   Map<UUID, HousingTerritory> territories, List<TerritoryHousingDto> totals,
-							   Map<String, HousingGroupPlacement> groups, List<HousingCorrection> suspended) {
+							   List<HousingContact> contacts, Map<String, HousingGroupPlacement> groups, List<HousingCorrection> suspended) {
 }

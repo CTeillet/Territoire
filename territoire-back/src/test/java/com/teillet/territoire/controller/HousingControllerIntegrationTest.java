@@ -6,10 +6,15 @@ import com.teillet.territoire.dto.HousingFarPageDto;
 import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
+import com.teillet.territoire.dto.HousingPreviewDto;
+import com.teillet.territoire.dto.TerritoryHousingDto;
 import com.teillet.territoire.enums.AuditAction;
 import com.teillet.territoire.enums.HousingCorrectionKind;
 import com.teillet.territoire.enums.HousingOrigin;
 import com.teillet.territoire.enums.HousingPlacement;
+import com.teillet.territoire.enums.HousingPreviewState;
+import com.teillet.territoire.enums.HousingReliability;
+import com.teillet.territoire.enums.HousingStatus;
 import com.teillet.territoire.record.HousingAppliedCorrection;
 import com.teillet.territoire.record.HousingCorrection;
 import com.teillet.territoire.record.HousingPart;
@@ -29,6 +34,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -86,6 +92,27 @@ class HousingControllerIntegrationTest {
 		for (String url : RESTRICTED) {
 			mockMvc.perform(get(url)).andExpect(status().isForbidden());
 		}
+	}
+
+	@Test
+	@WithMockUser(roles = "SUPERVISEUR")
+	void previewIsEmptyWithoutData() throws Exception {
+		TerritoryHousingDto total = new TerritoryHousingDto(UUID.randomUUID(), HousingStatus.COMPLETE, HousingReliability.HIGH, 65, 0, 0, 0, 0, 0, 0, 0, 0);
+		String body = "{\"coordinates\":[[[2.1,48.1],[2.2,48.1],[2.2,48.2]]]}";
+		when(housingEstimateService.preview(any(), any())).thenReturn(Optional.empty());
+		mockMvc.perform(post(TERRITORY + "/apercu").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNoContent());
+
+		when(housingEstimateService.preview(any(), any())).thenReturn(Optional.of(new HousingPreviewDto(total, total, "Juvisy", 50, 3, List.of(),
+				List.of(new HousingPreviewDto.PreviewBuildingDto("g1", 5, null, HousingPreviewState.COUNTED, List.of(), "{\"type\":\"MultiPolygon\"}")))));
+		mockMvc.perform(post(TERRITORY + "/apercu").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.after.housingCount").value(65))
+				.andExpect(jsonPath("$.buildings[0].geometry.type").value("MultiPolygon"));
+	}
+
+	@Test
+	@WithMockUser(roles = "GESTIONNAIRE")
+	void previewIsForThoseWhoDraw() throws Exception {
+		mockMvc.perform(post(TERRITORY + "/apercu").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
 	}
 
 	@Test
