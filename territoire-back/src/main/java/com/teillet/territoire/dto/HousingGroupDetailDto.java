@@ -21,7 +21,10 @@ public record HousingGroupDetailDto(HousingGroupDto group, @JsonRawValue String 
 							   @JsonRawValue String geometry) {
 	}
 
-	/** @param housingCount null si la source ne le donne pas */
-	public record SourceValueDto(String name, String vintage, Instant loadedAt, Integer housingCount) {
+	/**
+	 * @param housingCount null si la source ne le donne pas
+	 * @param reading      répartition selon cette source, null pour la BDNB qui n'en donne pas
+	 */
+	public record SourceValueDto(String name, String vintage, Instant loadedAt, Integer housingCount, HousingReadingDto reading) {
 	}
 }

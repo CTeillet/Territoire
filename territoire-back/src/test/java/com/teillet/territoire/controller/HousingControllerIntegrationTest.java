@@ -58,7 +58,7 @@ class HousingControllerIntegrationTest {
 			null, null, null, "1 Rue Haute");
 	private static final HousingGroupDetailDto DETAIL = new HousingGroupDetailDto(new HousingGroupDto("g1", List.of("1 Rue Haute"), 40, true, null,
 			false, 200, HousingPlacement.DISTRIBUTED, List.of(), HousingCorrectionDto.of(new HousingAppliedCorrection(CORRECTION, 40,
-			CORRECTION.parts(), 5, Set.of()))), "{\"type\":\"MultiPolygon\"}", List.of(), List.of(), List.of(), List.of());
+			CORRECTION.parts(), 5, Set.of())), false), "{\"type\":\"MultiPolygon\"}", List.of(), List.of(), List.of(), List.of());
 	private static final String BODY = "{\"kind\":\"DISTRIBUTION\",\"outside\":5,\"reason\":\"Vu sur place\",\"parts\":[{\"territoryId\":\"%s\",\"housingCount\":30}]}"
 			.formatted(UUID.randomUUID());
 

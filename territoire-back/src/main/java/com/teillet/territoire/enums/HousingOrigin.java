@@ -4,5 +4,11 @@ package com.teillet.territoire.enums;
 public enum HousingOrigin {
 	MANUAL,
 	/** Bâtiment presque entièrement dans un territoire, qui déborde à peine chez un voisin. */
-	OUTLINE
+	OUTLINE,
+	/** Logements de chaque construction (BD TOPO). */
+	IGN,
+	/** Locaux de chaque adresse. */
+	ARCEP,
+	/** Compteurs de chaque adresse : un indice, jamais une proposition. */
+	ENEDIS
 }

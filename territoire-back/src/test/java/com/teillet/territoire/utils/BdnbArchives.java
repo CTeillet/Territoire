@@ -15,7 +15,8 @@ import java.util.zip.ZipOutputStream;
 /** Archives BDNB de test : dix groupes réels de Juvisy (millésime 2026-02.b), modifiables fichier par fichier. */
 public final class BdnbArchives {
 	private static final String[] FILES = {"batiment_groupe", "batiment_groupe_ffo_bat",
-			"batiment_groupe_synthese_propriete_usage", "rel_batiment_groupe_adresse", "adresse"};
+			"batiment_groupe_synthese_propriete_usage", "rel_batiment_groupe_adresse", "adresse",
+			"batiment_construction", "rel_batiment_groupe_bdtopo_bat", "rel_batiment_construction_adresse"};
 
 	private final Map<String, String> contents = new LinkedHashMap<>();
 

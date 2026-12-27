@@ -1,10 +1,7 @@
 package com.teillet.territoire.service.impl;
 
-import com.teillet.territoire.dto.HousingHypothesisDto;
 import com.teillet.territoire.enums.HousingCorrectionKind;
-import com.teillet.territoire.enums.HousingOrigin;
 import com.teillet.territoire.enums.HousingPlacement;
-import com.teillet.territoire.enums.HousingReliability;
 import com.teillet.territoire.enums.HousingReview;
 import com.teillet.territoire.record.HousingAppliedCorrection;
 import com.teillet.territoire.record.HousingContact;
@@ -19,12 +16,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Règles des corrections manuelles et des propositions, sans base de données. */
+/** Règles des corrections manuelles, sans base de données. */
 final class HousingCorrector {
 	/** Variation de la part d'un territoire à partir de laquelle une correction est à revoir. */
 	private static final double COVERAGE_CHANGE = 0.05;
@@ -37,14 +33,18 @@ final class HousingCorrector {
 		return territory != null && !territory.business();
 	}
 
-	/** Correction prioritaire sur le placement automatique, appliquée même s'il faut la revoir. */
+	/**
+	 * Correction prioritaire sur le placement automatique, appliquée même s'il faut la revoir.
+	 *
+	 * @param detected motifs déjà connus : emprise ou source changées
+	 */
 	static HousingGroupPlacement apply(HousingGroupPlacement automatic, HousingCorrection correction,
-									   Map<UUID, HousingTerritory> territories, boolean shapeChanged) {
+									   Map<UUID, HousingTerritory> territories, Set<HousingReview> detected) {
 		List<HousingPart> parts = correction.parts().stream().filter(part -> accepts(territories.get(part.territoryId()))).toList();
 		int remainder = correction.kind() == HousingCorrectionKind.DISTRIBUTION
 				? correction.total() - correction.outside() - sum(parts) : 0;
 		HousingAppliedCorrection applied = new HousingAppliedCorrection(correction, automatic.buildings().housingCount(), parts, remainder,
-				reviews(automatic, correction, parts.size() < correction.parts().size(), shapeChanged));
+				reviews(automatic, correction, parts.size() < correction.parts().size(), detected));
 		HousingPlacement placement = switch (correction.kind()) {
 			case TOTAL -> automatic.placement();
 			case DISTRIBUTION -> HousingPlacement.DISTRIBUTED;
@@ -55,13 +55,11 @@ final class HousingCorrector {
 	}
 
 	private static Set<HousingReview> reviews(HousingGroupPlacement automatic, HousingCorrection correction, boolean territoryGone,
-											  boolean shapeChanged) {
+											  Set<HousingReview> detected) {
 		Set<HousingReview> reviews = EnumSet.noneOf(HousingReview.class);
+		reviews.addAll(detected);
 		if (!Objects.equals(automatic.buildings().housingCount(), correction.sourceTotal())) {
 			reviews.add(HousingReview.TOTAL_CHANGED);
-		}
-		if (shapeChanged) {
-			reviews.add(HousingReview.SHAPE_CHANGED);
 		}
 		if (territoryGone) {
 			reviews.add(HousingReview.TERRITORY_GONE);
@@ -86,28 +84,5 @@ final class HousingCorrector {
 
 	static int sum(List<HousingPart> parts) {
 		return parts.stream().mapToInt(HousingPart::housingCount).sum();
-	}
-
-	/**
-	 * Propositions à valider à la main, jamais appliquées seules. Le tracé est la première source ; les suivantes
-	 * (IGN, Arcep, Enedis) s'ajouteront à cette liste.
-	 */
-	static List<HousingHypothesisDto> hypotheses(HousingGroupPlacement group, Integer total, Map<UUID, HousingTerritory> territories,
-												 int coveragePercent) {
-		return outline(group, total, territories, coveragePercent / 100.0).stream().toList();
-	}
-
-	/** Bâtiment au seuil dans un territoire, et qui ne déborde chez aucun voisin de plus que ce que le seuil tolère. */
-	private static Optional<HousingHypothesisDto> outline(HousingGroupPlacement group, Integer total, Map<UUID, HousingTerritory> territories,
-														  double threshold) {
-		List<HousingContact> claims = group.contacts().stream().filter(HousingContact::overlaps)
-				.filter(contact -> accepts(territories.get(contact.territoryId()))).toList();
-		if (total == null || total == 0 || claims.size() < 2 || claims.getFirst().coverage() < threshold
-				|| claims.stream().skip(1).anyMatch(contact -> contact.coverage() > 1 - threshold)) {
-			return Optional.empty();
-		}
-		HousingTerritory main = territories.get(claims.getFirst().territoryId());
-		return Optional.of(new HousingHypothesisDto(HousingOrigin.OUTLINE, null, total,
-				List.of(new HousingPart(main.id(), main.name(), total)), 0, 0, HousingReliability.HIGH, List.of()));
 	}
 }

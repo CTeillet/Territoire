@@ -1,11 +1,11 @@
 package com.teillet.territoire.command;
 
+import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingImportReport;
 import com.teillet.territoire.record.HousingImportRequest;
 import com.teillet.territoire.record.HousingImportSummary;
 import com.teillet.territoire.repository.HousingImportRepository;
 import com.teillet.territoire.service.IHousingImportService;
-import com.teillet.territoire.service.impl.BdnbArchiveReader;
 import com.teillet.territoire.service.impl.HousingImportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
@@ -41,10 +41,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class HousingCommand {
 	public static final String NAME = "logements";
-	private static final String DEFAULT_URL = "https://www.bdnb.io/download/";
 	private static final String USAGE = """
 			Usage : logements <action>
-			  simuler  --fichier=<zip> --millesime=<ex. 2026-02.b> --communes=<codes INSEE séparés par des virgules>
+			  simuler  --fichier=<fichier> --millesime=<ex. 2026-02.b> --communes=<codes INSEE séparés par des virgules>
+			           et --source=<bdnb (par défaut), ign, arcep ou enedis>
 			  charger  mêmes options, plus --url=<adresse du fichier> (facultatif)
 			  activer  --import=<identifiant>
 			  retour   réactive la version précédente
@@ -69,7 +69,7 @@ public class HousingCommand {
 				.run()) {
 			DataSource dataSource = context.getBean(DataSource.class);
 			IHousingImportService service = new HousingImportService(new HousingImportRepository(new JdbcTemplate(dataSource)),
-					new BdnbArchiveReader(), new TransactionTemplate(new JdbcTransactionManager(dataSource)));
+					new TransactionTemplate(new JdbcTransactionManager(dataSource)));
 			return new HousingCommand(service, System.out).run(args);
 		}
 	}
@@ -80,7 +80,8 @@ public class HousingCommand {
 		try {
 			switch (actions.size() == 1 ? actions.getFirst() : "") {
 				case "simuler" -> {
-					print(service.simulate(request(arguments)));
+					HousingImportRequest request = request(arguments);
+					print(request.source(), service.simulate(request));
 					out.println("Simulation : rien n'a été écrit.");
 				}
 				case "charger" -> load(request(arguments));
@@ -111,7 +112,7 @@ public class HousingCommand {
 		if (result.alreadyLoaded()) {
 			out.println("Fichier déjà chargé pour ces communes.");
 		} else {
-			print(result.report());
+			print(request.source(), result.report());
 		}
 		out.println("Import " + result.importId() + ", à activer avec : " + NAME + " activer --import=" + result.importId());
 	}
@@ -122,19 +123,27 @@ public class HousingCommand {
 			out.println("Aucun import.");
 		}
 		for (HousingImportSummary item : imports) {
-			out.printf("%s %s %s %s, chargé le %s, communes %s : %d groupes, %d logements, %d lignes mises de côté%n",
+			out.printf("%s %s %s %s, chargé le %s, communes %s : %d %s, %d logements, %d lignes mises de côté%n",
 					item.active() ? "*" : " ", item.id(), item.source(), item.vintage(), DATE.format(item.loadedAt()),
-					item.perimeter(), item.groups(), item.housingCount(), item.rejects());
+					item.perimeter(), item.groups(),
+					HousingSourceType.BDNB.name().equals(item.source()) ? "groupes" : "lignes", item.housingCount(), item.rejects());
 		}
 	}
 
-	private void print(HousingImportReport report) {
+	private void print(HousingSourceType source, HousingImportReport report) {
+		if (source != HousingSourceType.BDNB) {
+			out.printf("Lignes gardées (%s) : %d %s%n", source.getLabel(), report.groups(), report.groupsByCommune());
+			out.printf("  avec un nombre : %d, à zéro : %d, inconnu : %d%n", report.positiveGroups(), report.zeroGroups(), report.withoutValueGroups());
+			out.printf("Lignes mises de côté : %d%n", report.rejects());
+			return;
+		}
 		out.printf("Groupes de bâtiments : %d %s%n", report.groups(), report.groupsByCommune());
 		out.printf("  avec logements : %d, soit %d logements%n", report.positiveGroups(), report.housingCount());
 		out.printf("  à zéro : %d%n", report.zeroGroups());
 		out.printf("  nombre inconnu : %d sans fiche foncière, %d sans valeur%n", report.withoutRecordGroups(), report.withoutValueGroups());
 		out.printf("  emprise fictive : %d, emprise invalide : %d%n", report.fictiveGeometries(), report.invalidGeometries());
 		out.printf("Adresses : %d, liens : %d, adresses liées mais absentes : %d%n", report.addresses(), report.links(), report.linksWithoutAddress());
+		out.printf("Constructions : %d, emprise pour l'IGN : %s%n", report.constructions(), report.extent());
 		out.printf("Lignes mises de côté : %d%n", report.rejects());
 	}
 
@@ -144,8 +153,14 @@ public class HousingCommand {
 			throw new IllegalArgumentException("Fichier introuvable : " + file);
 		}
 		Set<String> communes = new TreeSet<>(Arrays.asList(option(arguments, "communes").trim().split("\\s*,\\s*")));
-		return new HousingImportRequest(file, option(arguments, "millesime"), communes,
-				arguments.containsOption("url") ? option(arguments, "url") : DEFAULT_URL);
+		HousingSourceType source = arguments.containsOption("source") ? source(option(arguments, "source")) : HousingSourceType.BDNB;
+		return new HousingImportRequest(source, file, option(arguments, "millesime"), communes,
+				arguments.containsOption("url") ? option(arguments, "url") : source.getUrl());
+	}
+
+	private static HousingSourceType source(String name) {
+		return Arrays.stream(HousingSourceType.values()).filter(source -> source.name().equalsIgnoreCase(name)).findFirst()
+				.orElseThrow(() -> new IllegalArgumentException("Source inconnue : " + name + " (bdnb, ign, arcep ou enedis)"));
 	}
 
 	private static String option(ApplicationArguments arguments, String name) {

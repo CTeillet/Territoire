@@ -52,9 +52,13 @@ export type HousingPlacement =
   | "EXCLUDED";
 
 export type HousingCorrectionKind = "TOTAL" | "DISTRIBUTION" | "EXCLUSION";
-export type HousingOrigin = "MANUAL" | "OUTLINE";
+export type HousingOrigin = "MANUAL" | "OUTLINE" | "IGN" | "ARCEP" | "ENEDIS";
 export type HousingReview =
-  "TOTAL_CHANGED" | "SHAPE_CHANGED" | "TERRITORIES_CHANGED" | "TERRITORY_GONE";
+  | "TOTAL_CHANGED"
+  | "SHAPE_CHANGED"
+  | "TERRITORIES_CHANGED"
+  | "TERRITORY_GONE"
+  | "SOURCE_CHANGED";
 
 export interface HousingPart {
   territoryId: string;
@@ -189,11 +193,16 @@ export const HOUSING_REVIEW: Record<HousingReview, string> = {
   TERRITORIES_CHANGED: "Les territoires touchés ont changé.",
   TERRITORY_GONE:
     "Un territoire de la répartition n'est plus en service : ses logements restent à attribuer.",
+  SOURCE_CHANGED:
+    "La source de cette répartition en donne maintenant une autre.",
 };
 
 export const HOUSING_ORIGIN: Record<HousingOrigin, string> = {
   MANUAL: "Saisie manuelle",
   OUTLINE: "Tracé des territoires",
+  IGN: "Constructions (IGN)",
+  ARCEP: "Adresses (Arcep)",
+  ENEDIS: "Compteurs (Enedis)",
 };
 
 /** « 1 logement », « 1 200 logements ». */

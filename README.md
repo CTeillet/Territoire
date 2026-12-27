@@ -213,11 +213,18 @@ Le seuil, la distance et l'affichage se règlent dans Paramètres > Réglages.
 
 Une correction manuelle (administrateurs et superviseurs) passe avant ce calcul : corriger le total d'un bâtiment, répartir ses logements entre des territoires (même en partie, le reste demeurant « à attribuer ») ou l'exclure. Elle demande un motif et figure dans le journal des actions ; remplacée ou retirée, elle reste dans l'historique. Elle ne dépend d'aucun import :
 - bâtiment inchangé : elle s'applique telle quelle ;
-- total, emprise ou territoires changés : elle s'applique toujours, et apparaît « à revoir » ;
+- total, emprise, territoires ou source de la répartition changés : elle s'applique toujours, et apparaît « à revoir » ;
 - bâtiment absent des nouvelles données : elle est gardée sans effet, avec les bâtiments ressemblants auxquels la rattacher ;
 - territoire archivé, supprimé ou devenu zone d'activités : sa part revient dans le reste.
 
-Une répartition proposée par l'application n'est jamais comptée avant d'avoir été validée. Tout se fait sur la fiche du bâtiment, ouverte depuis « Contrôle des logements » : carte, sources, propositions, saisie et historique. Les corrections à revoir ou à rattacher y ont leur onglet.
+Une répartition proposée par l'application n'est jamais comptée avant d'avoir été validée. Elle vient du tracé, ou de sources facultatives chargées en plus de la BDNB :
+- **IGN** (BD TOPO) : logements de chaque construction du bâtiment ;
+- **Arcep** (Ma connexion internet) : locaux de chaque adresse, logements et professionnels confondus ;
+- **Enedis** : compteurs résidentiels de chaque adresse, à partir de dix. Un indice, jamais une proposition. Aucune consommation n'est gardée.
+
+Une source ne donne une proposition que si son total est exactement celui du bâtiment, si chaque construction ou adresse habitée est dans un seul territoire et propre à ce bâtiment, si rien n'y manque et si aucune autre source ne la contredit : elle la contredit en situant des logements là où la proposition n'en met pas, ou en y dépassant sa part de plus de 5 % (et d'au moins deux logements). Sinon, c'est une hypothèse, montrée avec ce qui la bloque. Rien n'est partagé selon les surfaces. Les adresses se rapprochent par leur clé officielle, sinon par un libellé unique dans la commune (« 36 B » n'est pas « 36 »).
+
+Tout se fait sur la fiche du bâtiment, ouverte depuis « Contrôle des logements » : carte, sources, propositions, saisie et historique. Les corrections à revoir ou à rattacher y ont leur onglet.
 
 Pendant le dessin d'un pâté (administrateurs et superviseurs), l'effet sur ce nombre s'affiche dès trois points, sans rien enregistrer : total avant et après, bâtiments concernés colorés sur la carte, territoires voisins touchés, médiane des autres territoires de la ville à l'estimation complète. Le pâté fermé reste modifiable jusqu'à « Enregistrer le pâté » ; une suppression montre le même aperçu avant sa confirmation. Sans données de logements, le dessin marche de la même façon, sans aperçu. Un tracé vide ou qui se croise est refusé.
 
@@ -240,7 +247,30 @@ logements retour   # réactive la version précédente
 logements purger   # supprime ce qui ne sert ni à la version active ni à la précédente
 ```
 
-En local, la même commande passe par le jar : `java -jar target/territoire-back-0.0.1-SNAPSHOT.jar logements lister`, avec `SPRING_PROFILES_ACTIVE=local`. Les tables sont celles des migrations V11 (données) et V13 (corrections, jamais touchées par ces commandes), en Lambert-93 (métropole seulement) ; elles font partie des sauvegardes, d'où l'intérêt de ne charger que les communes utiles.
+Les autres sources se chargent de la même façon, chacune avec son `--source`, puis s'activent une par une ; la BDNB reste en place. Les fichiers se récupèrent à la main, dans `./logements` :
+
+```bash
+communes=91326
+
+# Arcep : tout le département, chaque trimestre
+curl -fL -o logements/base_imb_91.csv.gz https://data.arcep.fr/fixe/maconnexioninternet/base_imb/last/departement/base_imb_91.csv.gz
+logements charger --source=arcep --fichier=/logements/base_imb_91.csv.gz --millesime=2026-T3 --communes=$communes
+
+# Enedis : une réponse de 10 000 lignes au plus ; au-delà, demander moins de communes ou ajouter &annee_eq=2025
+curl -fL -o logements/enedis.json "https://opendata.enedis.fr/data-fair/api/v1/datasets/consommation-annuelle-residentielle-par-adresse/lines?code_commune_in=$communes&size=10000&select=annee,adresse,nombre_de_logements,code_commune"
+logements charger --source=enedis --fichier=/logements/enedis.json --millesime=2025 --communes=$communes
+
+# IGN : pages de 5 000 bâtiments à la suite dans un seul fichier, sur l'emprise affichée au chargement de la BDNB
+emprise=<emprise pour l'IGN>
+ign="https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&OUTPUTFORMAT=application/json&SORTBY=cleabs&PROPERTYNAME=cleabs,nombre_de_logements,appariement_fichiers_fonciers&BBOX=$emprise,EPSG:2154"
+total=$(curl -fsS "$ign&COUNT=1" | grep -o '"numberMatched":[0-9]*' | cut -d: -f2)
+for debut in $(seq 0 5000 $((total - 1))); do curl -fsS "$ign&COUNT=5000&STARTINDEX=$debut" || break; done > logements/ign.json
+logements charger --source=ign --fichier=/logements/ign.json --millesime=2026-12 --communes=$communes
+```
+
+Un fichier incomplet est refusé. Des données BDNB chargées avant la migration V14 n'ont pas le détail des constructions : recharger le même fichier et l'activer.
+
+En local, la même commande passe par le jar : `java -jar target/territoire-back-0.0.1-SNAPSHOT.jar logements lister`, avec `SPRING_PROFILES_ACTIVE=local`. Les tables sont celles des migrations V11 et V14 (données) et V13 (corrections, jamais touchées par ces commandes), en Lambert-93 (métropole seulement) ; elles font partie des sauvegardes, d'où l'intérêt de ne charger que les communes utiles.
 
 ### Sauvegardes de la base
 Le service `db-backup` (`config/backup`) fait chaque nuit à 02:00 UTC un `pg_dump`, le chiffre avec [age](https://age-encryption.org) et l'envoie avec [rclone](https://rclone.org) dans le dossier `territoire-backups` d'un Google Drive. Le VPS n'a que la clé publique : il ne peut pas relire ses propres sauvegardes, et Google ne voit que des fichiers chiffrés. Dans ce dossier :
