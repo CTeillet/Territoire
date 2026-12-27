@@ -17,9 +17,11 @@ import {
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const push = vi.fn();
 const router = { push };
+let params = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/territoires/logements",
+  useSearchParams: () => params,
 }));
 
 const control = (extra: Partial<HousingControl> = {}): HousingControl => ({
@@ -57,6 +59,7 @@ describe("Contrôle des logements", () => {
     vi.restoreAllMocks();
     push.mockClear();
     sessionStorage.clear();
+    params = new URLSearchParams();
   });
 
   it("liste les bâtiments à répartir, avec leurs adresses et leurs territoires", async () => {
@@ -98,6 +101,15 @@ describe("Contrôle des logements", () => {
     expect(await screen.findByText("Carte indisponible")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Liste" }));
     expect(screen.getByText("Logements comptés")).toBeInTheDocument();
+  });
+
+  it("s'ouvre sur la carte quand une fiche le demande, une seule fois", async () => {
+    mockApi({ "GET /api/logements/controle": control() });
+    params = new URLSearchParams("batiment=b1");
+    window.history.replaceState(null, "", "/territoires/logements?batiment=b1");
+    renderWithStore(<HousingControlPage />, "ADMIN");
+    expect(await screen.findByText("Carte indisponible")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
   });
 
   it("ne montre les bâtiments éloignés qu'à la demande, page par page", async () => {

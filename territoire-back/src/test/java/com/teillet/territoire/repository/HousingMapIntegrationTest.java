@@ -3,6 +3,7 @@ package com.teillet.territoire.repository;
 import com.teillet.territoire.dto.HousingCorrectionRequestDto;
 import com.teillet.territoire.dto.HousingCorrectionRequestDto.PartDto;
 import com.teillet.territoire.dto.HousingMapDto;
+import com.teillet.territoire.dto.HousingMapDto.MapPendingDto;
 import com.teillet.territoire.dto.HousingMapDto.MapTerritoryDto;
 import com.teillet.territoire.dto.HousingMapPlaceDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
@@ -159,6 +160,30 @@ class HousingMapIntegrationTest {
 		// Un territoire renommé suffit à relancer le calcul
 		jdbc.update("UPDATE territory SET name = 'Est bis' WHERE id = ?", east);
 		assertEquals(1, service.getMap().counts().get(HousingMapCategory.REVIEW));
+	}
+
+	@Test
+	void aSharedBuildingIsPendingOnceForAllItsTerritories() {
+		activate();
+		List<MapPendingDto> pending = service.getMap().pending();
+		assertEquals(Set.of("partage", "deborde-a-peine"), pending.stream().map(MapPendingDto::id).collect(Collectors.toSet()));
+		assertEquals(2, pending.size());
+		MapPendingDto shared = pending.stream().filter(item -> item.id().equals("partage")).findFirst().orElseThrow();
+		assertEquals(Set.of(west, east), shared.territories());
+		assertEquals(service.getPlace("partage").bounds(), shared.bounds());
+
+		// Réparti en entier : plus rien à traiter, d'aucun côté
+		save("partage", 0, new PartDto(west, 10), new PartDto(east, 30));
+		assertEquals(List.of("deborde-a-peine"), service.getMap().pending().stream().map(MapPendingDto::id).toList());
+		assertEquals(HousingMapCategory.CORRECTED, service.getPlace("partage").category());
+	}
+
+	@Test
+	void anyBuildingCanBePlaced() {
+		activate();
+		assertEquals(HousingMapCategory.OUTSIDE, service.getPlace("loin").category());
+		assertEquals(HousingMapCategory.NONE, service.getPlace("loin-vide").category());
+		assertThrows(NotFoundException.class, () -> service.getPlace("absent"));
 	}
 
 	@Test

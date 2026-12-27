@@ -7,9 +7,16 @@ import {
   hatchImage,
   housingLayers,
   housingMapStyle,
+  territoryMask,
   tileApiUrl,
   tileUrl,
 } from "@/lib/housing-map";
+import {
+  housingMapTarget,
+  housingMapUrl,
+  readHousingMapState,
+} from "@/lib/housing-map-state";
+import { reviewNeighbours } from "@/lib/housing-review";
 import { mapData, mapTerritory } from "../mocks/housing-map";
 
 const plan = {
@@ -93,6 +100,50 @@ describe("Carte des bâtiments", () => {
     ]);
   });
 
+  it("n'estompe en mode « À traiter » que ce qui ne demande rien", () => {
+    const opacity = (pendingOnly: boolean) =>
+      housingLayers(14, { pendingOnly, territoryId: null }).find(
+        ({ layer }) => layer.id === "batiments-trait"
+      )!.layer.paint;
+    expect(opacity(false)).toMatchObject({ "line-opacity": 1 });
+    expect(opacity(true)).toMatchObject({
+      "line-opacity": [
+        "case",
+        [
+          "in",
+          ["get", "category"],
+          ["literal", ["PROPOSAL", "TO_DISTRIBUTE", "CONTRADICTION", "REVIEW"]],
+        ],
+        1,
+        0.2,
+      ],
+    });
+  });
+
+  it("voile tout sauf le territoire choisi, ses trous compris", () => {
+    expect(territoryMask(null).features).toEqual([]);
+    const { geometry } = mapTerritory();
+    if (geometry.type !== "Polygon") throw new Error("polygone attendu");
+    const [outer] = geometry.coordinates;
+    const hole = outer.map(([x, y]) => [x + 0.001, y + 0.001]);
+    const mask = territoryMask(
+      mapTerritory({
+        geometry: {
+          type: "MultiPolygon",
+          coordinates: [[outer, hole], [outer]],
+        },
+      })
+    ).features[0].geometry;
+    if (mask.type !== "MultiPolygon") throw new Error("multipolygone attendu");
+    expect(mask.coordinates[0]).toHaveLength(3);
+    expect(mask.coordinates[1]).toEqual([hole]);
+
+    const ids = housingLayers(14).map(({ layer }) => layer.id);
+    const position = ids.indexOf("territoire-masque");
+    expect(position).toBeGreaterThan(ids.indexOf("batiments-lettre"));
+    expect(position).toBeLessThan(ids.indexOf("territoires-trait"));
+  });
+
   it("cadre un territoire en plusieurs morceaux", () => {
     const { geometry } = mapTerritory();
     if (geometry.type !== "Polygon") throw new Error("polygone attendu");
@@ -108,5 +159,46 @@ describe("Carte des bâtiments", () => {
     const { width, height, data } = hatchImage();
     expect(data).toHaveLength(width * height * 4);
     expect(new Set(data.filter((_, index) => index % 4 === 0)).size).toBe(2);
+  });
+});
+
+describe("État de la carte", () => {
+  it("donne aux fiches l'adresse qui les montre sur la carte", () => {
+    const read = (url: string) =>
+      housingMapTarget(new URL(url, "https://exemple.test").searchParams);
+    expect(read(housingMapUrl({ batiment: "a b" }))).toEqual({
+      buildingId: "a b",
+      territoryId: null,
+    });
+    expect(read(housingMapUrl({ territoire: "t1" }))).toEqual({
+      buildingId: null,
+      territoryId: "t1",
+    });
+    expect(read("/territoires/logements")).toBeNull();
+  });
+
+  it("repart de zéro si l'état gardé est illisible", () => {
+    sessionStorage.setItem("housing-map", "{");
+    expect(readHousingMapState()).toMatchObject({
+      background: "PLAN",
+      camera: null,
+    });
+    sessionStorage.clear();
+  });
+
+  it("retrouve les voisins d'un bâtiment sorti de la liste", () => {
+    const trail = ["a", "b", "c", "d"];
+    expect(reviewNeighbours(["a", "c"], "c", trail)).toEqual({
+      index: 1,
+      previous: "a",
+      next: null,
+    });
+    expect(reviewNeighbours(["a", "d"], "b", trail)).toEqual({
+      index: -1,
+      previous: "a",
+      next: "d",
+    });
+    expect(reviewNeighbours(["a"], "z", trail).next).toBe("a");
+    expect(reviewNeighbours([], null, trail).next).toBeNull();
   });
 });

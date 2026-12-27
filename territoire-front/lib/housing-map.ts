@@ -24,6 +24,7 @@ import {
   HousingMapLayer,
   HousingMapTerritory,
   MapBounds,
+  PENDING_CATEGORIES,
 } from "@/models/housing-map";
 import type { PlanTheme } from "@/models/plan-theme";
 
@@ -87,16 +88,54 @@ const uncertain: ExpressionSpecification = [
   ["literal", ["MEDIUM", "LOW"]],
 ];
 
+/** Ce que la carte met en avant, en estompant le reste. */
+export interface HousingMapEmphasis {
+  /** Mode « À traiter ». */
+  pendingOnly: boolean;
+  territoryId: string | null;
+}
+
+const NO_EMPHASIS: HousingMapEmphasis = {
+  pendingOnly: false,
+  territoryId: null,
+};
+
 interface HousingLayer {
-  /** Case de la légende qui la montre ou la cache. */
-  group: HousingMapLayer;
+  /** Case de la légende qui la montre ou la cache ; toujours là sinon. */
+  group?: HousingMapLayer;
   /** Filtrée par la légende et par les filtres de la page. */
   filter?: FilterSpecification;
   layer: LayerSpecification;
 }
 
 /** Couches de TMS, de la plus basse à la plus haute. */
-export function housingLayers(minZoom: number): HousingLayer[] {
+export function housingLayers(
+  minZoom: number,
+  { pendingOnly, territoryId }: HousingMapEmphasis = NO_EMPHASIS
+): HousingLayer[] {
+  /** Valeur d'un bâtiment, ou celle d'un bâtiment estompé. */
+  const pendingFirst = (
+    value: number | ExpressionSpecification,
+    dimmed: number
+  ) =>
+    pendingOnly
+      ? ([
+          "case",
+          ["in", category, ["literal", PENDING_CATEGORIES]],
+          value,
+          dimmed,
+        ] as ExpressionSpecification)
+      : value;
+  /** Valeur du territoire mis en évidence, des autres, et de tous s'il n'y en a pas. */
+  const territoryFirst = (chosen: number, others: number, all: number) =>
+    territoryId
+      ? ([
+          "case",
+          ["==", ["get", "id"], territoryId],
+          chosen,
+          others,
+        ] as ExpressionSpecification)
+      : all;
   const buildings = {
     source: "batiments",
     "source-layer": "batiments",
@@ -119,7 +158,15 @@ export function housingLayers(minZoom: number): HousingLayer[] {
             "#3b82f6",
           ],
           // Vue large : les territoires où il reste à faire ; de près, les bâtiments prennent le relais
-          "fill-opacity": ["step", ["zoom"], 0.3, minZoom, 0.05],
+          "fill-opacity": [
+            "step",
+            ["zoom"],
+            pendingOnly
+              ? ["case", [">", ["get", "pending"], 0], 0.4, 0.05]
+              : 0.3,
+            minZoom,
+            0.05,
+          ],
         },
       },
     },
@@ -130,7 +177,10 @@ export function housingLayers(minZoom: number): HousingLayer[] {
         id: BUILDINGS_FILL,
         type: "fill",
         ...buildings,
-        paint: { "fill-color": colors, "fill-opacity": reliabilityOpacity },
+        paint: {
+          "fill-color": colors,
+          "fill-opacity": pendingFirst(reliabilityOpacity, 0.1),
+        },
       },
     },
     {
@@ -140,7 +190,10 @@ export function housingLayers(minZoom: number): HousingLayer[] {
         id: BUILDINGS_HATCH,
         type: "fill",
         ...buildings,
-        paint: { "fill-pattern": HATCH_IMAGE },
+        paint: {
+          "fill-pattern": HATCH_IMAGE,
+          "fill-opacity": pendingFirst(1, 0.15),
+        },
       },
     },
     {
@@ -155,7 +208,7 @@ export function housingLayers(minZoom: number): HousingLayer[] {
         paint: {
           "line-color": "#111827",
           "line-width": 0.7,
-          "line-opacity": 0.6,
+          "line-opacity": pendingFirst(0.6, 0.15),
         },
       },
     },
@@ -166,7 +219,11 @@ export function housingLayers(minZoom: number): HousingLayer[] {
         id: "batiments-trait",
         type: "line",
         ...buildings,
-        paint: { "line-color": colors, "line-width": lineWidth },
+        paint: {
+          "line-color": colors,
+          "line-width": lineWidth,
+          "line-opacity": pendingFirst(1, 0.2),
+        },
       },
     },
     {
@@ -180,6 +237,7 @@ export function housingLayers(minZoom: number): HousingLayer[] {
           "line-color": colors,
           "line-width": ["max", 2, lineWidth],
           "line-dasharray": [2, 1.5],
+          "line-opacity": pendingFirst(1, 0.2),
         },
       },
     },
@@ -195,18 +253,6 @@ export function housingLayers(minZoom: number): HousingLayer[] {
           "line-color": "#9333ea",
           "line-width": 1.5,
           "line-dasharray": [3, 2],
-        },
-      },
-    },
-    {
-      group: "OUTLINES",
-      layer: {
-        id: "territoires-trait",
-        type: "line",
-        source: "territoires",
-        paint: {
-          "line-color": ["case", ["get", "business"], "#4b5563", OUTLINE_COLOR],
-          "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.6, 15, 2.5],
         },
       },
     },
@@ -227,6 +273,40 @@ export function housingLayers(minZoom: number): HousingLayer[] {
           "text-color": "#111827",
           "text-halo-color": "#ffffff",
           "text-halo-width": 1.5,
+        },
+      },
+    },
+    {
+      layer: {
+        id: "territoire-masque",
+        type: "fill",
+        source: "masque",
+        paint: {
+          "fill-color": "#ffffff",
+          "fill-opacity": 0.6,
+          // Sans lissage : pas de trait entre les tuiles
+          "fill-antialias": false,
+        },
+      },
+    },
+    {
+      group: "OUTLINES",
+      layer: {
+        id: "territoires-trait",
+        type: "line",
+        source: "territoires",
+        paint: {
+          "line-color": ["case", ["get", "business"], "#4b5563", OUTLINE_COLOR],
+          "line-width": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            11,
+            territoryFirst(2.5, 0.6, 0.6),
+            15,
+            territoryFirst(5, 2, 2.5),
+          ],
+          "line-opacity": territoryFirst(1, 0.35, 1),
         },
       },
     },
@@ -261,6 +341,7 @@ export function housingLayers(minZoom: number): HousingLayer[] {
         },
         paint: {
           "text-color": "#1e3a8a",
+          "text-opacity": territoryFirst(1, 0.45, 1),
           "text-halo-color": "#ffffff",
           "text-halo-width": 2,
         },
@@ -317,6 +398,54 @@ function features(
   };
 }
 
+/** Voile posé sur tout ce qui est hors d'un territoire ; vide sans territoire. */
+export function territoryMask(
+  territory: HousingMapTerritory | null
+): FeatureCollection {
+  if (!territory) return { type: "FeatureCollection", features: [] };
+  const { geometry } = territory;
+  const polygons =
+    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  const world = [
+    [-180, -85],
+    [180, -85],
+    [180, 85],
+    [-180, 85],
+    [-180, -85],
+  ];
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "MultiPolygon",
+          coordinates: [
+            // Percé des contours du territoire, dont les trous sont voilés à leur tour
+            [world, ...polygons.map(([outer]) => outer)],
+            ...polygons.flatMap(([, ...holes]) => holes.map((hole) => [hole])),
+          ],
+        },
+      },
+    ],
+  };
+}
+
+/** Sources de TMS qui suivent l'estimation, en GeoJSON. */
+export function housingGeoJson(
+  territories: readonly HousingMapTerritory[]
+): Record<"territoires" | "pates" | "noms", FeatureCollection> {
+  return {
+    territoires: features(territories, ({ geometry }) => geometry),
+    pates: features(territories, ({ blocks }) => blocks),
+    noms: features(territories, ({ label }) => ({
+      type: "Point",
+      coordinates: label,
+    })),
+  };
+}
+
 /** Adresse des tuiles d'une version de l'estimation. */
 export const tileUrl = (version: string) =>
   `${TILE_PROTOCOL}://{z}/{x}/{y}?version=${encodeURIComponent(version)}`;
@@ -337,7 +466,6 @@ export function housingMapStyle(
   const base: StyleSpecification = plan
     ? filterStyle(plan, themes)
     : { version: 8, glyphs: GLYPHS_URL, sources: {}, layers: [] };
-  const { territories } = data;
   return {
     ...base,
     sources: {
@@ -354,21 +482,12 @@ export function housingMapStyle(
         minzoom: data.minZoom,
         maxzoom: data.maxZoom,
       },
-      territoires: {
-        type: "geojson",
-        data: features(territories, ({ geometry }) => geometry),
-      },
-      pates: {
-        type: "geojson",
-        data: features(territories, ({ blocks }) => blocks),
-      },
-      noms: {
-        type: "geojson",
-        data: features(territories, ({ label }) => ({
-          type: "Point",
-          coordinates: label,
-        })),
-      },
+      ...Object.fromEntries(
+        Object.entries(housingGeoJson(data.territories)).map(
+          ([id, content]) => [id, { type: "geojson" as const, data: content }]
+        )
+      ),
+      masque: { type: "geojson", data: territoryMask(null) },
     },
     layers: [
       {

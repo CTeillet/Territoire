@@ -29,6 +29,12 @@ interface FakeMap {
   fitBounds: ReturnType<typeof vi.fn>;
   setFilter: ReturnType<typeof vi.fn>;
   setLayoutProperty: ReturnType<typeof vi.fn>;
+  setPaintProperty: ReturnType<typeof vi.fn>;
+  source: {
+    setTiles: ReturnType<typeof vi.fn>;
+    setData: ReturnType<typeof vi.fn>;
+  };
+  options: Record<string, unknown>;
   addImage: ReturnType<typeof vi.fn>;
   remove: ReturnType<typeof vi.fn>;
 }
@@ -45,9 +51,15 @@ vi.mock("@/lib/maplibre", () => {
     fitBounds = vi.fn();
     setFilter = vi.fn();
     setLayoutProperty = vi.fn();
+    setPaintProperty = vi.fn();
+    source = { setTiles: vi.fn(), setData: vi.fn() };
+    getSource = () => this.source;
+    getCenter = () => ({ lng: 2.4, lat: 48.7 });
     addImage = vi.fn();
     remove = vi.fn();
-    constructor(public options: { container: HTMLElement }) {
+    constructor(
+      public options: { container: HTMLElement } & Record<string, unknown>
+    ) {
       maps.push(this);
     }
     on(type: string, layer: string | Handler, handler?: Handler) {
@@ -84,9 +96,14 @@ const props = {
     HOUSING_MAP_CATEGORIES
   ) as (keyof typeof HOUSING_MAP_CATEGORIES)[],
   filter: "ALL" as const,
+  pendingOnly: false,
+  territory: null,
+  camera: null,
   selectedId: null,
   focus: null,
   onSelect: vi.fn(),
+  onTerritory: vi.fn(),
+  onCamera: vi.fn(),
   onPlanError: vi.fn(),
 };
 
@@ -112,7 +129,7 @@ describe("Dessin de la carte des bâtiments", () => {
     });
   });
 
-  it("donne le bâtiment touché, ou s'approche du territoire en vue large", async () => {
+  it("donne le bâtiment touché, ou le territoire en vue large", async () => {
     const { map } = await open();
     map.under = [
       { layers: ["territoires-fond"], properties: { id: "t1" } },
@@ -127,17 +144,17 @@ describe("Dessin de la carte des bâtiments", () => {
       category: "UNKNOWN",
       reliability: null,
     });
-    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(props.onTerritory).not.toHaveBeenCalled();
 
     map.under.pop();
     map.handlers.click({ point: {} });
     expect(props.onSelect).toHaveBeenLastCalledWith(null);
-    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(props.onTerritory).toHaveBeenCalledTimes(1);
 
     // De près, toucher à côté d'un bâtiment ne déplace pas la carte
     map.zoom = 16;
     map.handlers.click({ point: {} });
-    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(props.onTerritory).toHaveBeenCalledTimes(1);
   });
 
   it("suit la légende, le fond, le bâtiment choisi et le cadrage sans se recréer", async () => {
@@ -177,6 +194,46 @@ describe("Dessin de la carte des bâtiments", () => {
     expect(maps).toHaveLength(1);
     unmount();
     expect(map.remove).toHaveBeenCalled();
+  });
+
+  it("se rouvre où elle était, sauf si l'on vient voir autre chose", async () => {
+    const camera = { center: [2.4, 48.7] as [number, number], zoom: 16 };
+    const first = await open({ camera });
+    expect(first.map.options).toMatchObject(camera);
+    expect(first.map.fitBounds).not.toHaveBeenCalled();
+    first.map.handlers.moveend({});
+    expect(props.onCamera).toHaveBeenCalledWith({ ...camera, zoom: 12 });
+    first.unmount();
+    maps.length = 0;
+
+    const { map } = await open({ camera, focus: { bounds: [1, 2, 3, 4] } });
+    expect(map.options).toMatchObject({ bounds: [1, 2, 3, 4] });
+    expect(map.options).not.toHaveProperty("zoom");
+  });
+
+  it("redemande les tuiles dès que l'estimation change, sans se recréer", async () => {
+    const { map, rerender } = await open();
+    expect(map.source.setTiles).not.toHaveBeenCalled();
+    rerender(<HousingMapCanvas {...props} data={mapData({ version: "v2" })} />);
+    expect(map.source.setTiles).toHaveBeenCalledWith([
+      "logements://{z}/{x}/{y}?version=v2",
+    ]);
+    expect(maps).toHaveLength(1);
+  });
+
+  it("met en avant un territoire et les bâtiments à traiter", async () => {
+    const { map, rerender } = await open();
+    const [territory] = props.data.territories;
+    map.source.setData.mockClear();
+    rerender(<HousingMapCanvas {...props} pendingOnly territory={territory} />);
+    expect(map.setPaintProperty).toHaveBeenCalledWith(
+      "territoires-trait",
+      "line-opacity",
+      ["case", ["==", ["get", "id"], "t1"], 1, 0.35]
+    );
+    expect(map.source.setData.mock.lastCall![0].features).toHaveLength(1);
+    rerender(<HousingMapCanvas {...props} />);
+    expect(map.source.setData.mock.lastCall![0].features).toEqual([]);
   });
 
   it("charge les tuiles avec le jeton et signale un refus", async () => {

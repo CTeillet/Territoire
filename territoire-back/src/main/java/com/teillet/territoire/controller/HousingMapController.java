@@ -28,9 +28,17 @@ public class HousingMapController {
 
 	private final IHousingMapService housingMapService;
 
+	/** Revérifiée à chaque fois, mais renvoyée seulement si l'estimation a changé : la carte ouverte se tient à jour à peu de frais. */
 	@GetMapping
-	public HousingMapDto getMap() {
-		return housingMapService.getMap();
+	public ResponseEntity<HousingMapDto> getMap() {
+		HousingMapDto map = housingMapService.getMap();
+		return ResponseEntity.ok().cacheControl(CacheControl.noCache().cachePrivate()).eTag("W/\"" + map.version() + "\"")
+				.header(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION).body(map);
+	}
+
+	@GetMapping("/batiments/{id}")
+	public HousingMapPlaceDto getPlace(@PathVariable String id) {
+		return housingMapService.getPlace(id);
 	}
 
 	/** Gardée par le navigateur : l'adresse contient la version, qui change avec l'estimation. */

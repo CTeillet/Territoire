@@ -5,9 +5,11 @@ import com.teillet.territoire.enums.HousingMapCategory;
 import com.teillet.territoire.record.HousingMapBuilding;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -107,13 +109,26 @@ public class HousingMapRepository {
 				CROSS JOIN LATERAL (SELECT ST_Transform(ST_Envelope(h.geom), 4326) AS box) g
 				ORDER BY strpos(lower(a.label), lower(?)), length(a.label), a.label, l.group_id
 				LIMIT ?
-				""", (row, index) -> {
-					HousingMapBuilding building = buildings.get(row.getString("group_id"));
-					return new HousingMapPlaceDto(row.getString("group_id"), row.getString("label"),
-							building != null ? building.category() : row.getBoolean("empty") ? HousingMapCategory.NONE : HousingMapCategory.OUTSIDE,
-							building == null ? null : building.reliability(),
-							List.of(row.getDouble("west"), row.getDouble("south"), row.getDouble("east"), row.getDouble("north")));
-				},
-				importId, text, importId, text, limit);
+				""", place(buildings), importId, text, importId, text, limit);
+	}
+
+	/** @param buildings comme pour {@link #findTile} */
+	public List<HousingMapPlaceDto> findPlaces(UUID importId, Collection<String> ids, Map<String, HousingMapBuilding> buildings) {
+		return jdbc.query("""
+				SELECT h.group_id, NULL AS label, h.housing_count = 0 AS empty, ST_XMin(g.box) AS west, ST_YMin(g.box) AS south, ST_XMax(g.box) AS east, ST_YMax(g.box) AS north
+				FROM public.housing_group h
+				CROSS JOIN LATERAL (SELECT ST_Transform(ST_Envelope(h.geom), 4326) AS box) g
+				WHERE h.import_id = ? AND h.group_id = ANY (?)
+				""", place(buildings), importId, new SqlArrayValue("text", ids.toArray()));
+	}
+
+	private static RowMapper<HousingMapPlaceDto> place(Map<String, HousingMapBuilding> buildings) {
+		return (row, index) -> {
+			HousingMapBuilding building = buildings.get(row.getString("group_id"));
+			return new HousingMapPlaceDto(row.getString("group_id"), row.getString("label"),
+					building != null ? building.category() : row.getBoolean("empty") ? HousingMapCategory.NONE : HousingMapCategory.OUTSIDE,
+					building == null ? null : building.reliability(),
+					List.of(row.getDouble("west"), row.getDouble("south"), row.getDouble("east"), row.getDouble("north")));
+		};
 	}
 }

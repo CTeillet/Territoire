@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   Card,
@@ -18,6 +19,7 @@ import {
   fetchHousingBuildings,
   fetchTerritoryHousing,
 } from "@/lib/housing-api";
+import { housingMapUrl } from "@/lib/housing-map-state";
 import {
   HOUSING_RELIABILITY,
   HousingGroup,
@@ -119,7 +121,12 @@ export function HousingCard({
       <CardHeader>
         <CardTitle>Logements (estimation)</CardTitle>
         {canManageSettings(role) && (
-          <CardAction>
+          <CardAction className="flex flex-wrap justify-end gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href={housingMapUrl({ territoire: territoryId })}>
+                Voir sur la carte
+              </Link>
+            </Button>
             <Button
               variant="outline"
               size="sm"

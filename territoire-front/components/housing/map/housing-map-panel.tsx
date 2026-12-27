@@ -12,14 +12,23 @@ import { HOUSING_RELIABILITY, HousingGroupDetail } from "@/models/housing";
 import {
   HOUSING_MAP_CATEGORIES,
   HousingMapSelection,
+  HousingMapTerritory,
 } from "@/models/housing-map";
 
 /** Bâtiment choisi sur la carte. À monter avec l'identifiant du bâtiment pour clé. */
 export function HousingMapPanel({
   selection,
+  territories,
+  territoryId,
+  onTerritory,
   onClose,
 }: {
   selection: HousingMapSelection;
+  /** Territoires de la carte. */
+  territories: HousingMapTerritory[];
+  /** Territoire mis en évidence. */
+  territoryId: string | null;
+  onTerritory: (territoryId: string | null) => void;
   onClose: () => void;
 }) {
   const { id, category, reliability } = selection;
@@ -40,6 +49,11 @@ export function HousingMapPanel({
     };
   }, [id]);
 
+  const own = territories.filter(({ id }) =>
+    detail?.group.territories.some(
+      (item) => item.id === id && item.distanceMeters === 0
+    )
+  );
   const constructions = detail?.breakdown.constructions.length ?? 0;
   return (
     <section aria-label="Bâtiment choisi" className="space-y-2 text-sm">
@@ -72,6 +86,28 @@ export function HousingMapPanel({
             <p className="text-xs text-muted-foreground">
               Groupe de {constructions} constructions
             </p>
+          )}
+          {own.length > 0 && (
+            <div
+              role="group"
+              aria-label="Territoire à mettre en évidence"
+              className="flex flex-wrap items-center gap-2 pt-2"
+            >
+              <span className="text-xs text-muted-foreground">
+                Mettre en évidence
+              </span>
+              {own.map(({ id, name }) => (
+                <Button
+                  key={id}
+                  variant={id === territoryId ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={id === territoryId}
+                  onClick={() => onTerritory(id === territoryId ? null : id)}
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
           )}
         </div>
       ) : (
