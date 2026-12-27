@@ -1,6 +1,7 @@
 package com.teillet.territoire.service.impl;
 
 import com.teillet.territoire.record.HousingAddressRow;
+import com.teillet.territoire.record.HousingCommune;
 import com.teillet.territoire.record.HousingConstructionLinkRow;
 import com.teillet.territoire.record.HousingConstructionRow;
 import com.teillet.territoire.record.HousingGroupAddressRow;
@@ -29,6 +30,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -81,6 +83,15 @@ public class BdnbArchiveReader implements IHousingSourceReader {
 			return new Reading(archive, request.communes(), sink).run();
 		} catch (UncheckedIOException e) {
 			// Guillemets mal fermés, flux compressé abîmé : commons-csv enveloppe l'erreur
+			throw e.getCause();
+		}
+	}
+
+	/** Communes de l'archive, par nom : une seule lecture du fichier des groupes, quelques secondes au plus. */
+	static List<HousingCommune> communes(Path file) throws IOException {
+		try (ZipFile archive = open(file)) {
+			return new Reading(archive, Set.of(), IHousingImportSink.NONE).communes();
+		} catch (UncheckedIOException e) {
 			throw e.getCause();
 		}
 	}
@@ -140,6 +151,17 @@ public class BdnbArchiveReader implements IHousingSourceReader {
 			return new HousingImportReport(groupsByCommune, groups, positiveGroups, housingCount, zeroGroups,
 					withoutRecordGroups, withoutValueGroups, fictiveGeometries, invalidGeometries, addresses.size(),
 					links, linksWithoutAddress, constructions.size(), extent(), rejects);
+		}
+
+		private List<HousingCommune> communes() throws IOException {
+			Map<String, HousingCommune> found = new HashMap<>();
+			forEachRow(GROUPS, List.of(INSEE_CODE, "libelle_commune_insee"), row -> {
+				String code = row.get(INSEE_CODE);
+				HousingCommune known = found.get(code);
+				found.put(code, new HousingCommune(code, known == null ? row.get("libelle_commune_insee") : known.name(),
+						known == null ? 1 : known.buildings() + 1));
+			});
+			return found.values().stream().sorted(Comparator.comparing(HousingCommune::name).thenComparing(HousingCommune::code)).toList();
 		}
 
 		/** Premier passage : identifiants des groupes des communes demandées, pour ne garder qu'eux des autres fichiers. */

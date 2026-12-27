@@ -24,7 +24,8 @@ import java.util.UUID;
 
 /**
  * Données de référence des logements (migration V11), en JDBC plutôt qu'en entités : des dizaines de milliers de lignes
- * écrites par lots et jamais modifiées. Utilisé par la commande « logements », hors du contexte de l'API.
+ * écrites par lots et jamais modifiées. Utilisé par la commande « logements », hors du contexte de l'API, et par l'API pour
+ * activer, revenir en arrière et nettoyer (HousingImportConfig).
  */
 @RequiredArgsConstructor
 public class HousingImportRepository {

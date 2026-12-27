@@ -4,6 +4,7 @@ import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingImportReport;
 import com.teillet.territoire.record.HousingImportRequest;
 import com.teillet.territoire.record.HousingImportSummary;
+import com.teillet.territoire.record.HousingLoadResult;
 import com.teillet.territoire.repository.HousingImportRepository;
 import com.teillet.territoire.service.IHousingImportService;
 import com.teillet.territoire.service.impl.HousingImportService;
@@ -19,6 +20,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -41,11 +43,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class HousingCommand {
 	public static final String NAME = "logements";
+	public static final String RESULT_OPTION = "resultat";
 	private static final String USAGE = """
 			Usage : logements <action>
 			  simuler  --fichier=<fichier> --millesime=<ex. 2026-02.b> --communes=<codes INSEE séparés par des virgules>
 			           et --source=<bdnb (par défaut), ign, arcep ou enedis>
 			  charger  mêmes options, plus --url=<adresse du fichier> (facultatif)
+			           et --resultat=<fichier JSON à écrire, pour l'API> (facultatif)
 			  activer  --import=<identifiant>
 			  retour   réactive la version précédente
 			  lister
@@ -71,6 +75,10 @@ public class HousingCommand {
 			IHousingImportService service = new HousingImportService(new HousingImportRepository(new JdbcTemplate(dataSource)),
 					new TransactionTemplate(new JdbcTransactionManager(dataSource)));
 			return new HousingCommand(service, System.out).run(args);
+		} catch (RuntimeException e) {
+			// Rendu en code de sortie : sans System.exit, un fil d'exécution encore actif garderait le processus en vie
+			e.printStackTrace();
+			return 1;
 		}
 	}
 
@@ -84,7 +92,7 @@ public class HousingCommand {
 					print(request.source(), service.simulate(request));
 					out.println("Simulation : rien n'a été écrit.");
 				}
-				case "charger" -> load(request(arguments));
+				case "charger" -> load(arguments);
 				case "activer" -> {
 					service.activate(UUID.fromString(option(arguments, "import")));
 					out.println("Import activé.");
@@ -107,8 +115,26 @@ public class HousingCommand {
 		}
 	}
 
-	private void load(HousingImportRequest request) throws IOException {
-		IHousingImportService.LoadResult result = service.load(request);
+	private void load(ApplicationArguments arguments) throws IOException {
+		Path resultFile = arguments.containsOption(RESULT_OPTION) ? Path.of(option(arguments, RESULT_OPTION)) : null;
+		try {
+			HousingImportRequest request = request(arguments);
+			IHousingImportService.LoadResult result = service.load(request);
+			write(resultFile, new HousingLoadResult(result.importId(), result.alreadyLoaded(), null));
+			print(request, result);
+		} catch (IllegalArgumentException | IllegalStateException | IOException e) {
+			write(resultFile, HousingLoadResult.failed(e.getMessage()));
+			throw e;
+		}
+	}
+
+	private static void write(Path file, HousingLoadResult result) throws IOException {
+		if (file != null) {
+			Files.write(file, JsonMapper.shared().writeValueAsBytes(result));
+		}
+	}
+
+	private void print(HousingImportRequest request, IHousingImportService.LoadResult result) {
 		if (result.alreadyLoaded()) {
 			out.println("Fichier déjà chargé pour ces communes.");
 		} else {

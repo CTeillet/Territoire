@@ -3,6 +3,7 @@ package com.teillet.territoire.exception;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
@@ -105,6 +106,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		body.put("fields", fields);
 		body.put("path", path);
 		return ResponseEntity.badRequest().body(body);
+	}
+
+	/** Connexion coupée par le client (envoi mis en pause, réseau perdu) : personne à qui répondre, et rien d'anormal. */
+	@ExceptionHandler(ClientAbortException.class)
+	public void handleClientAbort(ClientAbortException e, HttpServletRequest request) {
+		log.info("Connexion coupée par le client sur {} {}", request.getMethod(), request.getRequestURI());
 	}
 
 	@ExceptionHandler(Exception.class)

@@ -80,7 +80,7 @@ public class AuditService {
 		record(currentActor(), action, null, null, null, null, details);
 	}
 
-	/** Correction d'un nombre de logements : le bâtiment est dans le détail. */
+	/** Correction d'un nombre de logements, ou import des données : le bâtiment ou le fichier est dans le détail. */
 	public void housing(AuditAction action, String details) {
 		record(currentActor(), action, null, null, null, null, details);
 	}

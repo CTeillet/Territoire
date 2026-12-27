@@ -1,9 +1,14 @@
 package com.teillet.territoire.repository;
 
+import com.teillet.territoire.dto.HousingDataDto;
+import com.teillet.territoire.dto.HousingImportDto;
+import com.teillet.territoire.dto.HousingImportReviewDto;
 import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingImportRequest;
 import com.teillet.territoire.record.HousingImportSummary;
 import com.teillet.territoire.service.IHousingImportService.LoadResult;
+import com.teillet.territoire.service.IHousingUploadService;
+import com.teillet.territoire.service.impl.HousingImportReviewService;
 import com.teillet.territoire.service.impl.HousingImportService;
 import com.teillet.territoire.utils.BdnbArchives;
 import org.flywaydb.core.Flyway;
@@ -11,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -28,8 +34,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * Chargement, activation, retour arrière et purge des données de logements sur l'image PostGIS de production, avec les
@@ -194,6 +202,86 @@ class HousingImportIntegrationTest {
 		service.activate(b);
 
 		assertEquals(Set.of(b, other), Set.copyOf(activeImports()));
+	}
+
+	/** Ce que montre l'interface avant d'activer un import. */
+	@Test
+	void importsAreComparedBeforeActivation() throws IOException {
+		HousingImportReviewRepository reviews = new HousingImportReviewRepository(jdbc);
+		IHousingUploadService uploads = mock(IHousingUploadService.class);
+		HousingImportReviewService review = new HousingImportReviewService(reviews, uploads);
+		assertEquals(List.of(), reviews.findActiveCommunes());
+		assertEquals(new HousingDataDto(null, List.of(), false), review.getData());
+		UUID first = service.load(request(BdnbArchives.juvisy(), "a.zip")).importId();
+		assertNull(review.review(first).current(), "rien à comparer la première fois");
+		service.activate(first);
+		String lost = jdbc.queryForObject("SELECT group_id FROM housing_group ORDER BY housing_count DESC NULLS LAST LIMIT 1", String.class);
+		correct(lost);
+		BdnbArchives smaller = BdnbArchives.juvisy();
+		for (String file : List.of("batiment_groupe", "batiment_groupe_ffo_bat", "batiment_groupe_synthese_propriete_usage",
+				"rel_batiment_groupe_adresse", "batiment_construction", "rel_batiment_groupe_bdtopo_bat")) {
+			smaller.edit(file, csv -> csv.lines().filter(line -> !line.contains(lost)).collect(Collectors.joining("\n", "", "\n")));
+		}
+		UUID second = service.load(request(smaller.edit("adresse", csv -> csv + "x;y\n"), "b.zip")).importId();
+
+		HousingImportReviewDto result = review.review(second);
+
+		assertEquals(first, result.current().id());
+		HousingImportReviewDto.CommuneDto juvisy = result.communes().getFirst();
+		assertEquals("91326", juvisy.code());
+		assertTrue(juvisy.name().startsWith("Juvisy"), juvisy.name());
+		assertEquals(new HousingImportReviewDto.CountsDto(10, HOUSING, 2), juvisy.before());
+		assertEquals(9, juvisy.after().records());
+		assertEquals(List.of("1 Rue Haute"), result.lostCorrections());
+		assertEquals(2, result.alerts().size(), result.alerts().toString());
+		assertEquals(List.of(new HousingImportReviewDto.RejectDto("Nombre de colonnes inattendu : 2", 1)), result.rejects());
+		assertEquals(Set.of("91326"), reviews.findActivePerimeter(HousingSourceType.BDNB));
+		assertFalse(reviews.canRollback());
+		service.activate(second);
+		assertTrue(reviews.canRollback());
+		assertEquals(List.of(false, true), reviews.findImports().stream().map(HousingImportDto::previous).toList());
+		assertEquals(9, reviews.findActiveCommunes().getFirst().buildings());
+		jdbc.update("DELETE FROM housing_correction");
+	}
+
+	@Test
+	void sourcesWithoutCommunesAreComparedAsAWhole() throws IOException {
+		HousingImportReviewService review = new HousingImportReviewService(new HousingImportReviewRepository(jdbc), mock(IHousingUploadService.class));
+		String page = "{\"numberMatched\":1,\"features\":[{\"properties\":{\"cleabs\":\"a\",\"nombre_de_logements\":%d}}]}";
+		UUID first = service.load(ign(page.formatted(8))).importId();
+		assertNull(review.review(first).communes().getFirst().before());
+		service.activate(first);
+
+		HousingImportReviewDto result = review.review(service.load(ign(page.formatted(3))).importId());
+
+		assertNull(result.communes().getFirst().code());
+		assertEquals(List.of("Toutes les communes perd plus de 10 % de ses logements (3 au lieu de 8)"), result.alerts());
+	}
+
+	/** La base elle-même refuse un second envoi ouvert. */
+	@Test
+	void onlyOneUploadIsOpenAtATime() {
+		String insert = """
+				INSERT INTO housing_upload (id, source, file_name, file_size, status, author, created_at, updated_at)
+				VALUES (gen_random_uuid(), 'BDNB', 'a.zip', 1, ?, 'a@b.fr', now(), now())""";
+		jdbc.update(insert, "LOADED");
+		jdbc.update(insert, "LOADED");
+		jdbc.update(insert, "FAILED");
+
+		assertThrows(DuplicateKeyException.class, () -> jdbc.update(insert, "RECEIVING"));
+		jdbc.update("DELETE FROM housing_upload");
+	}
+
+	private HousingImportRequest ign(String content) throws IOException {
+		return new HousingImportRequest(HousingSourceType.IGN, Files.writeString(directory.resolve("ign.json"), content), "2026-12", Set.of("91326"), "x");
+	}
+
+	private void correct(String groupId) {
+		jdbc.update("""
+				INSERT INTO housing_correction (id, group_id, kind, corrected_total, outside_count, reason, origin, author, created_at, source,
+					vintage, ban_keys, label, geom)
+				SELECT gen_random_uuid(), group_id, 'TOTAL', 3, 0, 'Vu', 'MANUAL', 'a@b.fr', now(), 'BDNB', 'x', '{}', '1 Rue Haute', geom
+				FROM housing_group WHERE group_id = ?""", groupId);
 	}
 
 	@Test

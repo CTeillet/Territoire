@@ -3,11 +3,13 @@ package com.teillet.territoire.command;
 import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingImportReport;
 import com.teillet.territoire.record.HousingImportSummary;
+import com.teillet.territoire.record.HousingLoadResult;
 import com.teillet.territoire.service.IHousingImportService;
 import com.teillet.territoire.service.IHousingImportService.LoadResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -61,6 +63,18 @@ class HousingCommandTest {
 		assertTrue(text().contains("logements activer --import=" + ID));
 		assertEquals(0, run("charger", file, "--millesime=2026-02.b", "--communes=91326"));
 		assertTrue(text().contains("Fichier déjà chargé"));
+	}
+
+	@Test
+	void loadWritesItsResultForTheApi() throws IOException {
+		Path result = directory.resolve("resultat.json");
+		String option = "--resultat=" + result;
+		when(service.load(any())).thenReturn(new LoadResult(ID, REPORT)).thenThrow(new IllegalArgumentException("Colonnes absentes"));
+
+		assertEquals(0, run("charger", file, "--millesime=2026-02.b", "--communes=91326", option));
+		assertEquals(new HousingLoadResult(ID, false, null), JsonMapper.shared().readValue(result, HousingLoadResult.class));
+		assertEquals(1, run("charger", file, "--millesime=2026-02.b", "--communes=91326", option));
+		assertEquals(HousingLoadResult.failed("Colonnes absentes"), JsonMapper.shared().readValue(result, HousingLoadResult.class));
 	}
 
 	@Test
