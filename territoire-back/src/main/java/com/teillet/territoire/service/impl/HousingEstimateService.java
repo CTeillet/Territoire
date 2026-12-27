@@ -175,7 +175,7 @@ public class HousingEstimateService implements IHousingEstimateService {
 		HousingDistributor distributor = distributor(estimates);
 		HousingEvidence evidence = evidence(estimates.sources(), List.of(groupId)).get(groupId);
 		return new HousingGroupDetailDto(toGroups(estimates, List.of(group)).getFirst(), repository.findGeometry(source.importId(), groupId),
-				neighbours, sourceValues(estimates, group, distributor.readings(evidence)), distributor.hypotheses(group, evidence),
+				repository.findShapes(source.importId(), groupId), neighbours, sourceValues(estimates, group, distributor.readings(evidence)), distributor.hypotheses(group, evidence),
 				distributor.breakdown(evidence, history(estimates, groupId)),
 				correctionRepository.findHistory(groupId).stream().map(HousingCorrectionDto::of).toList());
 	}

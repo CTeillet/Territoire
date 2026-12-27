@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import HousingBuildingPage from "@/app/(app)/territoires/logements/[batiment]/page";
@@ -26,6 +32,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/housing/housing-building-map", () => ({
   default: () => <div data-testid="map" />,
+}));
+vi.mock("@/components/housing/housing-building-relief", () => ({
+  default: () => <div data-testid="relief" />,
+}));
+const webgl = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/lib/ign-plan", async (original) => ({
+  ...(await original<typeof import("@/lib/ign-plan")>()),
+  hasWebGL: webgl,
 }));
 
 const URL = "/api/logements/batiments/bdnb-bg-1";
@@ -80,6 +94,7 @@ const detail = (
     ...group,
   }),
   geometry,
+  shapes: {},
   territories: [
     near("t1", "R-12", 60),
     near("t2", "A-01", 40),
@@ -378,7 +393,9 @@ describe("Fiche d'un bâtiment", () => {
     expect(within(table).getByText("Non chargée")).toBeInTheDocument();
 
     expect(screen.getByText("Détail par construction (2)")).toBeInTheDocument();
-    expect(screen.getByText("Non situé · emprise fictive")).toBeInTheDocument();
+    expect(
+      screen.getByText("Non situé · Hauteur inconnue · emprise fictive")
+    ).toBeInTheDocument();
     expect(
       screen.getByText("Arcep : inconnu · Enedis : 12")
     ).toBeInTheDocument();
@@ -390,6 +407,54 @@ describe("Fiche d'un bâtiment", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Corrigé")).toBeInTheDocument();
     expect(screen.getAllByText("Proposition")).toHaveLength(2);
+  });
+
+  it("montre le relief à la demande et le garde pour le bâtiment suivant", async () => {
+    webgl.mockReturnValue(true);
+    const tall = detail(
+      {},
+      {
+        shapes: { c1: geometry },
+        breakdown: {
+          constructions: [
+            {
+              id: "c1",
+              addresses: [],
+              housingCount: 25,
+              height: 12.4,
+              fictiveHeight: false,
+              place: "R-12",
+              notes: [],
+            },
+          ],
+          addresses: [],
+        },
+      }
+    );
+    setup(tall);
+    const button = await screen.findByRole("button", { name: "Relief" });
+    expect(await screen.findByTestId("map")).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/au sol · Hauteur : environ 12 m/)).toBeVisible();
+    await userEvent.click(button);
+    expect(await screen.findByTestId("relief")).toBeInTheDocument();
+    expect(screen.queryByTestId("map")).not.toBeInTheDocument();
+
+    cleanup();
+    setup(tall);
+    expect(await screen.findByTestId("relief")).toBeInTheDocument();
+
+    // Sans 3D ou sans hauteur : la carte à plat, comme avant
+    cleanup();
+    webgl.mockReturnValue(false);
+    setup(tall);
+    expect(await screen.findByTestId("map")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Relief" })).toBeNull();
+    cleanup();
+    webgl.mockReturnValue(true);
+    setup(detail());
+    expect(await screen.findByTestId("map")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Relief" })).toBeNull();
   });
 
   it("enregistre une répartition partielle et passe au bâtiment suivant", async () => {

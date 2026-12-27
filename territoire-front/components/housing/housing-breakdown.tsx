@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { heightLabel } from "@/lib/housing-map";
 import { HousingBreakdown as Breakdown } from "@/models/housing";
 
 const summary = "cursor-pointer text-sm font-medium";
@@ -32,6 +33,24 @@ function Line({
   );
 }
 
+/** Une construction : adresses, hauteur, logements d'après l'IGN et territoire. */
+export function HousingConstructionLine({
+  item,
+}: {
+  item: Breakdown["constructions"][number];
+}) {
+  return (
+    <Line
+      title={item.addresses.join(", ") || "Sans adresse"}
+      values={`IGN : ${count(item.housingCount)}`}
+      place={item.place}
+      notes={[heightLabel([item]), ...item.notes]}
+    >
+      <p className="text-xs break-all text-muted-foreground">{item.id}</p>
+    </Line>
+  );
+}
+
 /** Détail par construction (IGN) et par adresse (Arcep, Enedis), replié : une grande résidence en a des dizaines. */
 export function HousingBreakdown({ breakdown }: { breakdown: Breakdown }) {
   const { constructions, addresses } = breakdown;
@@ -51,17 +70,7 @@ export function HousingBreakdown({ breakdown }: { breakdown: Breakdown }) {
           </summary>
           <ul className="mt-2 divide-y text-sm">
             {constructions.map((item) => (
-              <Line
-                key={item.id}
-                title={item.addresses.join(", ") || "Sans adresse"}
-                values={`IGN : ${count(item.housingCount)}`}
-                place={item.place}
-                notes={item.notes}
-              >
-                <p className="text-xs break-all text-muted-foreground">
-                  {item.id}
-                </p>
-              </Line>
+              <HousingConstructionLine key={item.id} item={item} />
             ))}
           </ul>
         </details>
