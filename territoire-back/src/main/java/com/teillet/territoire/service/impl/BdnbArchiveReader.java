@@ -1,12 +1,15 @@
 package com.teillet.territoire.service.impl;
 
 import com.teillet.territoire.record.HousingAddressRow;
+import com.teillet.territoire.record.HousingConstructionLinkRow;
+import com.teillet.territoire.record.HousingConstructionRow;
 import com.teillet.territoire.record.HousingGroupAddressRow;
 import com.teillet.territoire.record.HousingGroupRow;
 import com.teillet.territoire.record.HousingImportReport;
 import com.teillet.territoire.record.HousingImportRequest;
 import com.teillet.territoire.record.HousingRejectRow;
 import com.teillet.territoire.service.IHousingImportSink;
+import com.teillet.territoire.service.IHousingSourceReader;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -28,7 +31,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -46,9 +51,7 @@ import java.util.zip.ZipFile;
  * Une ligne inexploitable est mise de côté avec son motif. Le fichier entier est refusé quand le résultat serait faux
  * sans que cela se voie : archive tronquée, colonne disparue, clé en double, commune absente.
  */
-public class BdnbArchiveReader {
-	/** À augmenter quand le lecteur garde plus de données : le même fichier peut alors être rechargé. */
-	public static final int VERSION = 1;
+public class BdnbArchiveReader implements IHousingSourceReader {
 	/** Au-delà, le format a sans doute changé. */
 	static final int MAX_REJECTS = 1000;
 	/** Taille décompressée maximale d'un fichier (le plus gros du département 91 fait 130 Mo). */
@@ -61,10 +64,16 @@ public class BdnbArchiveReader {
 	private static final String USAGES = "batiment_groupe_synthese_propriete_usage";
 	private static final String LINKS = "rel_batiment_groupe_adresse";
 	private static final String ADDRESSES = "adresse";
+	private static final String CONSTRUCTIONS = "batiment_construction";
+	private static final String CONSTRUCTION_IGN = "rel_batiment_groupe_bdtopo_bat";
+	private static final String CONSTRUCTION_ADDRESSES = "rel_batiment_construction_adresse";
+	private static final String CONSTRUCTION_ID = "batiment_construction_id";
+	private static final String CLEABS = "bdtopo_bat_cleabs";
 	private static final String GROUP_ID = "batiment_groupe_id";
 	private static final String INSEE_CODE = "code_commune_insee";
 	private static final String BAN_KEY = "cle_interop_adr";
 
+	@Override
 	public HousingImportReport read(HousingImportRequest request, IHousingImportSink sink) throws IOException {
 		try (ZipFile archive = open(request.file())) {
 			return new Reading(archive, request.communes(), sink).run();
@@ -105,6 +114,7 @@ public class BdnbArchiveReader {
 		private int withoutValueGroups;
 		private int fictiveGeometries;
 		private int invalidGeometries;
+		private final Envelope extent = new Envelope();
 		private int links;
 		private int rejects;
 
@@ -121,10 +131,13 @@ public class BdnbArchiveReader {
 			Set<String> loaded = readGroups(selected, landRecords, usages);
 			Set<String> linkedKeys = readLinks(loaded);
 			Set<String> addresses = readAddresses(linkedKeys);
+			Map<String, String> constructions = readConstructions(loaded);
+			readIgnLinks(constructions);
+			readConstructionAddresses(constructions.keySet());
 			int linksWithoutAddress = (int) linkedKeys.stream().filter(key -> !addresses.contains(key)).count();
 			return new HousingImportReport(groupsByCommune, groups, positiveGroups, housingCount, zeroGroups,
 					withoutRecordGroups, withoutValueGroups, fictiveGeometries, invalidGeometries, addresses.size(),
-					links, linksWithoutAddress, rejects);
+					links, linksWithoutAddress, constructions.size(), extent(), rejects);
 		}
 
 		/** Premier passage : identifiants des groupes des communes demandées, pour ne garder qu'eux des autres fichiers. */
@@ -212,6 +225,7 @@ public class BdnbArchiveReader {
 						!"0".equals(row.get("contient_fictive_geom_groupe")), geometry.isValid(), row.get("geom_groupe"));
 				count(group);
 				loaded.add(id);
+				extent.expandToInclude(geometry.getEnvelopeInternal());
 				sink.group(group);
 			});
 			return loaded;
@@ -277,6 +291,67 @@ public class BdnbArchiveReader {
 				sink.address(new HousingAddressRow(key, text(row, INSEE_CODE), text(row, "libelle_adresse"), wkt));
 			});
 			return addresses;
+		}
+
+		/** @return le groupe de chaque construction gardée */
+		private Map<String, String> readConstructions(Set<String> loaded) throws IOException {
+			Map<String, String> constructions = new HashMap<>();
+			forEachRow(CONSTRUCTIONS, List.of("WKT", CONSTRUCTION_ID, GROUP_ID, "fictive_geom_cstr"), row -> {
+				String id = row.get(CONSTRUCTION_ID);
+				if (!loaded.contains(row.get(GROUP_ID))) {
+					return;
+				}
+				Geometry geometry = geometry(CONSTRUCTIONS, row, id, "WKT");
+				if (geometry == null) {
+					return;
+				}
+				if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) {
+					reject(CONSTRUCTIONS, row, id, "Emprise inattendue : " + geometry.getGeometryType());
+					return;
+				}
+				requireUnique(constructions.put(id, row.get(GROUP_ID)) == null, CONSTRUCTIONS, id);
+				sink.construction(new HousingConstructionRow(id, row.get(GROUP_ID), !"0".equals(row.get("fictive_geom_cstr")), row.get("WKT")));
+			});
+			return constructions;
+		}
+
+		/** En deux passages : un objet IGN peut aussi correspondre à un bâtiment d'une commune qui n'est pas gardée. */
+		private void readIgnLinks(Map<String, String> constructions) throws IOException {
+			List<String> columns = List.of(CONSTRUCTION_ID, CLEABS, GROUP_ID);
+			Set<String> kept = new HashSet<>();
+			forEachRow(CONSTRUCTION_IGN, columns, row -> {
+				if (constructions.containsKey(row.get(CONSTRUCTION_ID)) && !row.get(CLEABS).isBlank()) {
+					kept.add(row.get(CLEABS));
+				}
+			});
+			Map<String, Set<String>> groupsByObject = new HashMap<>();
+			Set<HousingConstructionLinkRow> ignLinks = new LinkedHashSet<>();
+			forEachRow(CONSTRUCTION_IGN, columns, row -> {
+				String key = row.get(CLEABS);
+				if (kept.contains(key)) {
+					groupsByObject.computeIfAbsent(key, object -> new HashSet<>()).add(row.get(GROUP_ID));
+					if (constructions.containsKey(row.get(CONSTRUCTION_ID))) {
+						ignLinks.add(new HousingConstructionLinkRow(row.get(CONSTRUCTION_ID), key, false));
+					}
+				}
+			});
+			ignLinks.forEach(link -> sink.constructionIgn(
+					new HousingConstructionLinkRow(link.constructionId(), link.key(), groupsByObject.get(link.key()).size() > 1)));
+		}
+
+		private void readConstructionAddresses(Set<String> constructions) throws IOException {
+			Set<HousingConstructionLinkRow> addressLinks = new HashSet<>();
+			forEachRow(CONSTRUCTION_ADDRESSES, List.of(CONSTRUCTION_ID, BAN_KEY), row -> {
+				HousingConstructionLinkRow link = new HousingConstructionLinkRow(row.get(CONSTRUCTION_ID), row.get(BAN_KEY), false);
+				if (constructions.contains(link.constructionId()) && !link.key().isBlank() && addressLinks.add(link)) {
+					sink.constructionAddress(link);
+				}
+			});
+		}
+
+		private String extent() {
+			return extent.isNull() ? null : String.format(Locale.ROOT, "%.0f,%.0f,%.0f,%.0f", Math.floor(extent.getMinX()),
+					Math.floor(extent.getMinY()), Math.ceil(extent.getMaxX()), Math.ceil(extent.getMaxY()));
 		}
 
 		/** Géométrie lue, ou null si elle est illisible, vide ou hors métropole (la ligne est alors mise de côté). */

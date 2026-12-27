@@ -1,11 +1,13 @@
 package com.teillet.territoire.service.impl;
 
+import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingImportReport;
 import com.teillet.territoire.record.HousingImportRequest;
 import com.teillet.territoire.record.HousingImportSummary;
 import com.teillet.territoire.repository.HousingImportRepository;
 import com.teillet.territoire.service.IHousingImportService;
 import com.teillet.territoire.service.IHousingImportSink;
+import com.teillet.territoire.service.IHousingSourceReader;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -20,6 +22,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,16 +32,16 @@ import java.util.UUID;
  */
 @RequiredArgsConstructor
 public class HousingImportService implements IHousingImportService {
-	private static final String SOURCE = "BDNB";
-	private static final String LICENCE = "Licence Ouverte 2.0 (Etalab) - BDNB, CSTB";
+	private static final IHousingSourceReader JSON_PAGES = new JsonPagesReader();
+	private static final Map<HousingSourceType, IHousingSourceReader> READERS = Map.of(HousingSourceType.BDNB, new BdnbArchiveReader(),
+			HousingSourceType.IGN, JSON_PAGES, HousingSourceType.ARCEP, new ArcepFileReader(), HousingSourceType.ENEDIS, JSON_PAGES);
 
 	private final HousingImportRepository repository;
-	private final BdnbArchiveReader reader;
 	private final TransactionTemplate transaction;
 
 	@Override
 	public HousingImportReport simulate(HousingImportRequest request) throws IOException {
-		return reader.read(request, IHousingImportSink.NONE);
+		return READERS.get(request.source()).read(request, IHousingImportSink.NONE);
 	}
 
 	@Override
@@ -47,16 +50,16 @@ public class HousingImportService implements IHousingImportService {
 		try {
 			return transaction.execute(status -> {
 				lock();
-				Optional<UUID> existing = repository.findImport(SOURCE, request, sha256, BdnbArchiveReader.VERSION);
+				Optional<UUID> existing = repository.findImport(request, sha256);
 				if (existing.isPresent()) {
 					return new LoadResult(existing.get(), null);
 				}
 				UUID id = UUID.randomUUID();
-				repository.create(id, SOURCE, request, sha256, BdnbArchiveReader.VERSION, LICENCE);
+				repository.create(id, request, sha256);
 				HousingImportRepository.Writer writer = repository.writer(id);
 				HousingImportReport report;
 				try {
-					report = reader.read(request, writer);
+					report = READERS.get(request.source()).read(request, writer);
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}

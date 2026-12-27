@@ -1,5 +1,7 @@
 package com.teillet.territoire.record;
 
+import com.teillet.territoire.enums.HousingSourceType;
+
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.TreeSet;
@@ -8,12 +10,12 @@ import java.util.regex.Pattern;
 /**
  * Fichier de référence à charger.
  *
- * @param file      archive ZIP départementale de la BDNB (CSV)
+ * @param file      fichier tel que la source le publie
  * @param vintage   millésime de la source, ex. 2026-02.b
  * @param communes  codes INSEE à garder (à ne pas confondre avec les codes postaux), communes limitrophes comprises
  * @param sourceUrl adresse d'où vient le fichier
  */
-public record HousingImportRequest(Path file, String vintage, Set<String> communes, String sourceUrl) {
+public record HousingImportRequest(HousingSourceType source, Path file, String vintage, Set<String> communes, String sourceUrl) {
 	private static final Pattern INSEE_CODE = Pattern.compile("\\d{5}|2[AB]\\d{3}");
 
 	public HousingImportRequest {

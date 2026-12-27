@@ -96,7 +96,7 @@ class HousingCorrectionIntegrationTest {
 		jdbc.update("DELETE FROM territory");
 		jdbc.update("DELETE FROM city");
 		configure(true, 95, 25);
-		service = new HousingEstimateService(new HousingEstimateRepository(jdbc), new HousingCorrectionRepository(jdbc), settings);
+		service = new HousingEstimateService(new HousingEstimateRepository(jdbc), new HousingEvidenceRepository(jdbc), new HousingCorrectionRepository(jdbc), settings);
 		corrections = new HousingCorrectionService(new HousingCorrectionRepository(jdbc), service, Clock.systemUTC());
 
 		UUID town = city("Ville", false);
@@ -214,6 +214,84 @@ class HousingCorrectionIntegrationTest {
 		// Modifiée, ce n'est plus la proposition
 		save("deborde-a-peine", active("deborde-a-peine"), new HousingCorrectionRequestDto(active("deborde-a-peine"), HousingCorrectionKind.DISTRIBUTION, null, 1, List.of(part(west, 29)), "ok", HousingOrigin.OUTLINE));
 		assertEquals(HousingOrigin.MANUAL, service.getGroup("deborde-a-peine").group().correction().origin());
+	}
+
+	@Test
+	void sourcesProposeADistributionThatFollowsThem() {
+		construction("partage", "p1", "o1", 190, 40, 200, 60);
+		construction("partage", "p2", "o2", 200, 40, 210, 60);
+		activate();
+		UUID ign = source("IGN");
+		observation(ign, "o1", null, null, 25);
+		observation(ign, "o2", null, null, 15);
+
+		HousingGroupDetailDto detail = service.getGroup("partage");
+		HousingHypothesisDto proposal = detail.hypotheses().getFirst();
+		assertEquals(HousingOrigin.IGN, proposal.origin());
+		assertEquals(List.of(), proposal.conflicts());
+		assertEquals(List.of(new HousingPart(west, "Ouest", 25), new HousingPart(east, "Est", 15)), proposal.parts());
+		assertEquals(List.of("BDNB", "IGN"), detail.sources().stream().map(HousingGroupDetailDto.SourceValueDto::name).toList());
+		assertEquals(40, detail.sources().getLast().reading().total());
+		assertTrue(single(service.getControl().shared(), "partage").proposed());
+		assertEquals(15, total(west).housingCount(), "rien n'est compté avant validation");
+
+		save("partage", null, new HousingCorrectionRequestDto(null, HousingCorrectionKind.DISTRIBUTION, null, 0,
+				List.of(part(west, 25), part(east, 15)), "ok", HousingOrigin.IGN));
+		HousingGroupDto corrected = single(service.getControl().corrected(), "partage");
+		assertEquals(HousingOrigin.IGN, corrected.correction().origin());
+		assertFalse(corrected.proposed());
+		assertTrue(corrected.correction().reviews().isEmpty());
+
+		// Nouvelle version de la source : la décision reste appliquée, à revoir
+		UUID next = source("IGN");
+		observation(next, "o1", null, null, 20);
+		observation(next, "o2", null, null, 20);
+		assertEquals(Set.of(HousingReview.SOURCE_CHANGED), single(service.getControl().review(), "partage").correction().reviews());
+		assertEquals(40, total(west).housingCount());
+		assertEquals(Set.of(HousingReview.SOURCE_CHANGED), service.preview(west, drawn(0, 0, 10, 10)).map(preview ->
+				service.getGroup("partage").group().correction().reviews()).orElseThrow());
+	}
+
+	@Test
+	void addressesAreMatchedByKeyThenByUniqueLabel() {
+		jdbc.update("UPDATE housing_address SET geom = ST_SetSRID(ST_MakePoint(650195, 6840050), 2154) WHERE ban_key = 'b1'");
+		jdbc.update("UPDATE housing_address SET geom = ST_SetSRID(ST_MakePoint(650205, 6840050), 2154) WHERE ban_key = 'b2'");
+		jdbc.update("INSERT INTO housing_address_match VALUES (?, 'b1', '91326', '1 RUE HAUTE')", IMPORT);
+		jdbc.update("INSERT INTO housing_address_match VALUES (?, 'b2', '91326', '2 RUE BASSE')", IMPORT);
+		jdbc.update("DELETE FROM housing_group_address WHERE group_id = 'loin'");
+		construction("partage", "p1", "o1", 190, 40, 210, 60);
+		activate();
+		UUID arcep = source("ARCEP");
+		observation(arcep, "i1", "b1", "1 AUTRE RUE", 20);
+		observation(arcep, "i2", "b1", "1 RUE HAUTE", 4);
+		// Clé inconnue : retrouvée par son libellé
+		observation(arcep, "i3", "ancienne", "2 RUE BASSE", 16);
+
+		HousingHypothesisDto proposal = service.getGroup("partage").hypotheses().getFirst();
+		assertEquals(HousingOrigin.ARCEP, proposal.origin());
+		assertEquals(List.of(), proposal.conflicts());
+		assertEquals(List.of(new HousingPart(west, "Ouest", 24), new HousingPart(east, "Est", 16)), proposal.parts());
+
+		// Libellé porté par deux adresses de la commune : on ne choisit pas
+		jdbc.update("INSERT INTO housing_address VALUES (?, 'b3', '91326', '2 Rue Basse 91260 Juvisy', NULL)", IMPORT);
+		jdbc.update("INSERT INTO housing_address_match VALUES (?, 'b3', '91326', '2 RUE BASSE')", IMPORT);
+		assertEquals(16, service.getGroup("partage").hypotheses().getFirst().remainder());
+
+		// Adresse qui dessert aussi un autre bâtiment habité
+		address("loin", "b1");
+		assertTrue(service.getGroup("partage").hypotheses().getFirst().conflicts().stream().anyMatch(text -> text.contains("dessert aussi un autre bâtiment")));
+	}
+
+	@Test
+	void onlyTheLastYearCounts() {
+		jdbc.update("UPDATE housing_address SET geom = ST_SetSRID(ST_MakePoint(650195, 6840050), 2154) WHERE ban_key = 'b1'");
+		jdbc.update("INSERT INTO housing_address_match VALUES (?, 'b1', '91326', '1 RUE HAUTE')", IMPORT);
+		activate();
+		UUID enedis = source("ENEDIS");
+		jdbc.update("INSERT INTO housing_observation VALUES (?, 'a', '2024', '91326', NULL, NULL, '1 RUE HAUTE', 99, NULL)", enedis);
+		jdbc.update("INSERT INTO housing_observation VALUES (?, 'a', '2025', '91326', NULL, NULL, '1 RUE HAUTE', 12, NULL)", enedis);
+		assertEquals(12, service.getGroup("partage").sources().getLast().housingCount());
+		assertFalse(single(service.getControl().shared(), "partage").proposed(), "Enedis seul ne propose rien");
 	}
 
 	@Test
@@ -554,6 +632,27 @@ class HousingCorrectionIntegrationTest {
 	private static void group(String id, Integer housing, int x1, int y1, int x2, int y2) {
 		jdbc.update("INSERT INTO housing_group VALUES (?, ?, '91326', ?, ?, NULL, NULL, false, true, ST_Multi(ST_MakeEnvelope(?, ?, ?, ?, 2154)))",
 				IMPORT, id, housing, housing != null, 650000 + x1, 6840000 + y1, 650000 + x2, 6840000 + y2);
+	}
+
+	private static void construction(String groupId, String id, String cleabs, int x1, int y1, int x2, int y2) {
+		jdbc.update("INSERT INTO housing_construction VALUES (?, ?, ?, false, ST_Multi(ST_MakeEnvelope(?, ?, ?, ?, 2154)))",
+				IMPORT, id, groupId, 650000 + x1, 6840000 + y1, 650000 + x2, 6840000 + y2);
+		jdbc.update("INSERT INTO housing_construction_ign VALUES (?, ?, ?, false)", IMPORT, id, cleabs);
+	}
+
+	/** Ajoute un import de cette source à la version active, à la place du précédent. */
+	private static UUID source(String name) {
+		UUID id = UUID.randomUUID();
+		jdbc.update("""
+				INSERT INTO housing_import VALUES (?, ?, ?, '91326', 'a.json', repeat('0', 64), 1, 'Licence', 'https://exemple.test',
+					now(), 0, 0, 0, 0)""", id, name, id.toString());
+		jdbc.update("DELETE FROM housing_snapshot_import WHERE source = ?", name);
+		jdbc.update("INSERT INTO housing_snapshot_import SELECT id, ?, ? FROM housing_snapshot WHERE active", name, id);
+		return id;
+	}
+
+	private static void observation(UUID importId, String key, String banKey, String matchLabel, int count) {
+		jdbc.update("INSERT INTO housing_observation VALUES (?, ?, '', '91326', ?, NULL, ?, ?, 'A 1.0')", importId, key, banKey, matchLabel, count);
 	}
 
 	private static void address(String groupId, String banKey) {

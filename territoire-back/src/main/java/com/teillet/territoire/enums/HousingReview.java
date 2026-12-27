@@ -4,5 +4,7 @@ package com.teillet.territoire.enums;
 public enum HousingReview {
 	TOTAL_CHANGED, SHAPE_CHANGED, TERRITORIES_CHANGED,
 	/** Un territoire de la répartition n'est plus en service : ses logements reviennent dans le reste. */
-	TERRITORY_GONE
+	TERRITORY_GONE,
+	/** La source de la répartition acceptée en donne maintenant une autre. */
+	SOURCE_CHANGED
 }

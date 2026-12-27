@@ -51,7 +51,7 @@ public class HousingCorrectionService implements IHousingCorrectionService {
 				? null : request.total();
 		List<HousingPart> parts = request.parts().stream().map(part -> toPart(part, estimates)).toList();
 		check(request, correctedTotal != null ? correctedTotal : sourceTotal, parts);
-		HousingOrigin origin = origin(request, group, sourceTotal, correctedTotal, parts, estimates);
+		HousingOrigin origin = origin(request, group, correctedTotal, parts);
 		if (current != null) {
 			end(current, HousingCorrectionEnd.REPLACED, author);
 		}
@@ -97,12 +97,12 @@ public class HousingCorrectionService implements IHousingCorrectionService {
 	}
 
 	/** Une proposition n'est l'origine d'une correction que si elle a été acceptée sans y toucher. */
-	private static HousingOrigin origin(HousingCorrectionRequestDto request, HousingGroupPlacement group, Integer sourceTotal,
-										Integer correctedTotal, List<HousingPart> parts, HousingEstimates estimates) {
+	private HousingOrigin origin(HousingCorrectionRequestDto request, HousingGroupPlacement group, Integer correctedTotal,
+								 List<HousingPart> parts) {
 		if (request.origin() == null || request.kind() != HousingCorrectionKind.DISTRIBUTION || correctedTotal != null) {
 			return HousingOrigin.MANUAL;
 		}
-		return HousingCorrector.hypotheses(group, sourceTotal, estimates.territories(), estimates.coveragePercent()).stream()
+		return estimateService.getHypotheses(group).stream()
 				.filter(hypothesis -> hypothesis.origin() == request.origin() && hypothesis.conflicts().isEmpty())
 				.filter(hypothesis -> new HashSet<>(hypothesis.parts()).equals(new HashSet<>(parts)) && hypothesis.outside() == request.outside())
 				.map(HousingHypothesisDto::origin).findFirst().orElse(HousingOrigin.MANUAL);

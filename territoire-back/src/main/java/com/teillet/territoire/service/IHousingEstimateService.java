@@ -4,6 +4,7 @@ import com.teillet.territoire.dto.HousingControlDto;
 import com.teillet.territoire.dto.HousingFarPageDto;
 import com.teillet.territoire.dto.HousingGroupDetailDto;
 import com.teillet.territoire.dto.HousingGroupDto;
+import com.teillet.territoire.dto.HousingHypothesisDto;
 import com.teillet.territoire.dto.HousingOverviewDto;
 import com.teillet.territoire.dto.HousingPreviewDto;
 import com.teillet.territoire.dto.HousingPreviewRequestDto;
@@ -37,6 +38,9 @@ public interface IHousingEstimateService {
 
 	/** Situation d'un bâtiment, même loin de tout territoire ; introuvable s'il n'est pas dans la source. */
 	HousingGroupPlacement getPlacement(String groupId);
+
+	/** Répartitions proposées ou possibles pour un bâtiment ; celles sans contradiction peuvent être acceptées telles quelles. */
+	List<HousingHypothesisDto> getHypotheses(HousingGroupPlacement group);
 
 	/** Bâtiments avec logements au-delà de la distance de détection. */
 	HousingFarPageDto getFar(String search, int page);

@@ -1,9 +1,9 @@
 package com.teillet.territoire.repository;
 
+import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingImportRequest;
 import com.teillet.territoire.record.HousingImportSummary;
 import com.teillet.territoire.service.IHousingImportService.LoadResult;
-import com.teillet.territoire.service.impl.BdnbArchiveReader;
 import com.teillet.territoire.service.impl.HousingImportService;
 import com.teillet.territoire.utils.BdnbArchives;
 import org.flywaydb.core.Flyway;
@@ -23,6 +23,7 @@ import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -67,7 +68,7 @@ class HousingImportIntegrationTest {
 		jdbc = new JdbcTemplate(dataSource);
 		jdbc.update("DELETE FROM housing_snapshot");
 		jdbc.update("DELETE FROM housing_import");
-		service = new HousingImportService(new HousingImportRepository(jdbc), new BdnbArchiveReader(),
+		service = new HousingImportService(new HousingImportRepository(jdbc),
 				new TransactionTemplate(new JdbcTransactionManager(dataSource)));
 	}
 
@@ -86,6 +87,10 @@ class HousingImportIntegrationTest {
 		assertEquals(10, count("housing_group"));
 		assertEquals(result.report().links(), count("housing_group_address"));
 		assertEquals(result.report().addresses(), count("housing_address"));
+		assertEquals(26, count("housing_construction"));
+		assertEquals(26, count("housing_construction_ign"));
+		assertTrue(count("housing_construction_address") > 20);
+		assertEquals(result.report().addresses(), count("housing_address_match"));
 		assertEquals(HOUSING, jdbc.queryForObject("SELECT sum(housing_count) FROM housing_group", Integer.class));
 		assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM housing_group WHERE NOT has_land_record AND housing_count IS NULL", Integer.class));
 		assertEquals("BDNB|2026-02.b|91326|a.zip|64|10|518", jdbc.queryForObject("""
@@ -154,7 +159,26 @@ class HousingImportIntegrationTest {
 		assertThrows(IllegalArgumentException.class, () -> service.activate(UUID.randomUUID()));
 	}
 
-	/** Une autre source (lot 5) garde son import quand celui de la BDNB change. */
+	@Test
+	void observationsAreLoadedAndPurgedWithTheirImport() throws IOException {
+		UUID bdnb = service.load(request(BdnbArchives.juvisy(), "a.zip")).importId();
+		service.activate(bdnb);
+		String page = "{\"total\":1,\"results\":[{\"adresse\":\"14 RUE DE CHATILLON\",\"annee\":\"2025\",\"code_commune\":\"91326\",\"nombre_de_logements\":32}]}";
+		HousingImportRequest request = new HousingImportRequest(HousingSourceType.ENEDIS, Files.writeString(directory.resolve("enedis.json"), page),
+				"2025", Set.of("91326"), "https://opendata.enedis.fr");
+		UUID enedis = service.load(request).importId();
+		service.activate(enedis);
+
+		assertTrue(service.load(request).alreadyLoaded());
+		assertEquals(Set.of(bdnb, enedis), Set.copyOf(activeImports()));
+		assertEquals("14 RUE CHATILLON|32|2025", jdbc.queryForObject(
+				"SELECT concat_ws('|', match_label, housing_count, period) FROM housing_observation", String.class));
+		jdbc.update("DELETE FROM housing_snapshot");
+		jdbc.update("DELETE FROM housing_import");
+		assertEquals(0, count("housing_observation") + count("housing_construction") + count("housing_address_match"));
+	}
+
+	/** Une autre source garde son import quand celui de la BDNB change. */
 	@Test
 	void activationKeepsTheOtherSources() throws IOException {
 		UUID a = service.load(request(version("1"), "a.zip")).importId();
@@ -199,7 +223,7 @@ class HousingImportIntegrationTest {
 			// Autre connexion, comme un second processus
 			DriverManagerDataSource second = new DriverManagerDataSource(POSTGIS.getJdbcUrl(), "territoire_app", APP_PASSWORD);
 			HousingImportService concurrent = new HousingImportService(new HousingImportRepository(new JdbcTemplate(second)),
-					new BdnbArchiveReader(), new TransactionTemplate(new JdbcTransactionManager(second)));
+					new TransactionTemplate(new JdbcTransactionManager(second)));
 			assertThrows(IllegalStateException.class, () -> concurrent.activate(a));
 		});
 		service.activate(a);
@@ -213,7 +237,7 @@ class HousingImportIntegrationTest {
 	}
 
 	private HousingImportRequest request(BdnbArchives archive, String name) throws IOException {
-		return new HousingImportRequest(archive.write(directory.resolve(name)), "2026-02.b", Set.of("91326"), "https://www.bdnb.io/download/");
+		return new HousingImportRequest(HousingSourceType.BDNB, archive.write(directory.resolve(name)), "2026-02.b", Set.of("91326"), "https://www.bdnb.io/download/");
 	}
 
 	private List<UUID> activeImports() {

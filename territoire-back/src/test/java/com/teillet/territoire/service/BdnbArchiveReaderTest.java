@@ -1,6 +1,9 @@
 package com.teillet.territoire.service;
 
+import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingAddressRow;
+import com.teillet.territoire.record.HousingConstructionLinkRow;
+import com.teillet.territoire.record.HousingConstructionRow;
 import com.teillet.territoire.record.HousingGroupAddressRow;
 import com.teillet.territoire.record.HousingGroupRow;
 import com.teillet.territoire.record.HousingImportReport;
@@ -50,6 +53,21 @@ class BdnbArchiveReaderTest {
 		assertEquals(3, sink.links.stream().filter(link -> link.groupId().equals(CHATILLON)).count());
 		assertEquals(report.addresses(), sink.addresses.size());
 		assertTrue(sink.addresses.stream().allMatch(address -> address.wkt().startsWith("POINT")));
+	}
+
+	@Test
+	void constructionsAreReadWithTheirIgnObjectsAndAddresses() throws IOException {
+		String other = "bdnb-bc-AILLEURS;%s;bdnb-bg-AILLEURS;\"91\"\n";
+		archive.edit("rel_batiment_groupe_bdtopo_bat", csv -> csv + other.formatted(csv.lines().skip(1).findFirst().orElseThrow().split(";")[1]));
+
+		HousingImportReport report = read();
+
+		assertEquals(26, report.constructions());
+		assertEquals(26, sink.constructions.size());
+		assertEquals(26, sink.ignLinks.size());
+		assertEquals(1, sink.ignLinks.stream().filter(HousingConstructionLinkRow::shared).count(), "objet lié à un bâtiment non gardé");
+		assertTrue(sink.addressLinks.size() > 20);
+		assertEquals(4, report.extent().split(",").length);
 	}
 
 	/** Zéro, fiche absente et valeur vide sont trois états : seuls des zéros écrits dans la source valent zéro. */
@@ -157,8 +175,8 @@ class BdnbArchiveReaderTest {
 	@Test
 	void requestIsChecked() {
 		Path file = Path.of("bdnb.zip");
-		assertThrows(IllegalArgumentException.class, () -> new HousingImportRequest(file, " ", Set.of("91326"), "url"));
-		assertThrows(IllegalArgumentException.class, () -> new HousingImportRequest(file, "2026", Set.of(), "url"));
+		assertThrows(IllegalArgumentException.class, () -> new HousingImportRequest(HousingSourceType.BDNB, file, " ", Set.of("91326"), "url"));
+		assertThrows(IllegalArgumentException.class, () -> new HousingImportRequest(HousingSourceType.BDNB, file, "2026", Set.of(), "url"));
 		assertThrows(IllegalArgumentException.class, () -> request(file, "Juvisy"));
 		assertThrows(IllegalArgumentException.class, () -> request(file, "97105"));
 		assertEquals("2A004,91326", request(file, "91326", "2A004").perimeter());
@@ -185,7 +203,7 @@ class BdnbArchiveReaderTest {
 	}
 
 	private static HousingImportRequest request(Path file, String... communes) {
-		return new HousingImportRequest(file, "2026-02.b", Set.of(communes), "https://www.bdnb.io/download/");
+		return new HousingImportRequest(HousingSourceType.BDNB, file, "2026-02.b", Set.of(communes), "https://www.bdnb.io/download/");
 	}
 
 	private static final class Sink implements IHousingImportSink {
@@ -193,6 +211,24 @@ class BdnbArchiveReaderTest {
 		private final List<HousingAddressRow> addresses = new ArrayList<>();
 		private final List<HousingGroupAddressRow> links = new ArrayList<>();
 		private final List<HousingRejectRow> rejects = new ArrayList<>();
+		private final List<HousingConstructionRow> constructions = new ArrayList<>();
+		private final List<HousingConstructionLinkRow> ignLinks = new ArrayList<>();
+		private final List<HousingConstructionLinkRow> addressLinks = new ArrayList<>();
+
+		@Override
+		public void construction(HousingConstructionRow row) {
+			constructions.add(row);
+		}
+
+		@Override
+		public void constructionIgn(HousingConstructionLinkRow row) {
+			ignLinks.add(row);
+		}
+
+		@Override
+		public void constructionAddress(HousingConstructionLinkRow row) {
+			addressLinks.add(row);
+		}
 
 		@Override
 		public void group(HousingGroupRow row) {

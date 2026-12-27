@@ -71,7 +71,7 @@ class HousingEstimateIntegrationTest {
 		jdbc.update("DELETE FROM territory");
 		jdbc.update("DELETE FROM city");
 		configure(true, 95, 25);
-		service = new HousingEstimateService(new HousingEstimateRepository(jdbc), new HousingCorrectionRepository(jdbc), settings);
+		service = new HousingEstimateService(new HousingEstimateRepository(jdbc), new HousingEvidenceRepository(jdbc), new HousingCorrectionRepository(jdbc), settings);
 
 		UUID town = city("Ville", false);
 		// Deux pâtés mitoyens : le territoire est leur union

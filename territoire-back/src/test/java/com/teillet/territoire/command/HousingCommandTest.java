@@ -1,5 +1,6 @@
 package com.teillet.territoire.command;
 
+import com.teillet.territoire.enums.HousingSourceType;
 import com.teillet.territoire.record.HousingImportReport;
 import com.teillet.territoire.record.HousingImportSummary;
 import com.teillet.territoire.service.IHousingImportService;
@@ -27,7 +28,7 @@ import static org.mockito.Mockito.*;
 class HousingCommandTest {
 	private static final UUID ID = UUID.randomUUID();
 	private static final HousingImportReport REPORT =
-			new HousingImportReport(Map.of("91326", 3087), 3087, 2289, 10531, 112, 686, 0, 11, 0, 2977, 3000, 0, 0);
+			new HousingImportReport(Map.of("91326", 3087), 3087, 2289, 10531, 112, 686, 0, 11, 0, 2977, 3000, 0, 3500, "651000,6841500,656000,6846000", 0);
 
 	@TempDir
 	private Path directory;
@@ -46,7 +47,8 @@ class HousingCommandTest {
 
 		assertEquals(0, run("simuler", file, "--millesime=2026-02.b", "--communes=91326, 91027"));
 
-		verify(service).simulate(argThat(request -> request.perimeter().equals("91027,91326")));
+		verify(service).simulate(argThat(request -> request.source() == HousingSourceType.BDNB && request.perimeter().equals("91027,91326")));
+		assertTrue(text().contains("emprise pour l'IGN : 651000,6841500,656000,6846000"), text());
 		assertTrue(text().contains("avec logements : 2289, soit 10531 logements"), text());
 		assertTrue(text().contains("rien n'a été écrit"));
 	}
@@ -62,9 +64,22 @@ class HousingCommandTest {
 	}
 
 	@Test
+	void otherSourcesAreLoadedTheSameWay() throws IOException {
+		when(service.simulate(any())).thenReturn(HousingImportReport.observations(Map.of("91326", 2948), 2948, 2900, 9000, 40, 8, 0));
+
+		assertEquals(0, run("simuler", file, "--source=arcep", "--millesime=2026-T3", "--communes=91326"));
+
+		verify(service).simulate(argThat(request -> request.source() == HousingSourceType.ARCEP && request.sourceUrl().contains("data.gouv.fr")));
+		assertTrue(text().contains("Lignes gardées (Arcep) : 2948 {91326=2948}"), text());
+		assertEquals(1, run("simuler", file, "--source=insee", "--millesime=2026-T3", "--communes=91326"));
+		assertTrue(text().contains("Source inconnue : insee"), text());
+	}
+
+	@Test
 	void versionsAreManaged() {
 		when(service.list()).thenReturn(List.of(), List.of(
-				new HousingImportSummary(ID, "BDNB", "2026-02.b", "91326", Instant.EPOCH, 3087, 10531, 0, true)));
+				new HousingImportSummary(ID, "BDNB", "2026-02.b", "91326", Instant.EPOCH, 3087, 10531, 0, true),
+				new HousingImportSummary(UUID.randomUUID(), "IGN", "2026-12", "91326", Instant.EPOCH, 5000, 9000, 0, false)));
 
 		assertEquals(0, run("activer", "--import=" + ID));
 		assertEquals(0, run("retour"));
@@ -75,7 +90,7 @@ class HousingCommandTest {
 		verify(service).activate(ID);
 		verify(service).rollback();
 		verify(service).purge();
-		assertTrue(text().contains("Aucun import.") && text().contains("* " + ID), text());
+		assertTrue(text().contains("Aucun import.") && text().contains("* " + ID) && text().contains("5000 lignes"), text());
 	}
 
 	@Test

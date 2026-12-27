@@ -33,6 +33,9 @@ import java.util.stream.Stream;
  * @param groups bâtiments replacés, comme dans HousingEstimates
  */
 record HousingPreview(HousingEstimates estimates, UUID territoryId, Map<String, HousingGroupPlacement> groups) {
+	/** Motifs de révision qui ne dépendent pas du tracé dessiné. */
+	private static final Set<HousingReview> DETECTED = Set.of(HousingReview.SHAPE_CHANGED, HousingReview.SOURCE_CHANGED);
+
 	/** @param contacts tous les contacts du territoire avec sa nouvelle forme */
 	static HousingPreview of(HousingEstimates estimates, UUID territoryId, List<HousingContact> contacts) {
 		Set<String> touched = Stream.concat(contacts.stream(), estimates.contacts().stream().filter(contact -> contact.territoryId().equals(territoryId)))
@@ -62,7 +65,7 @@ record HousingPreview(HousingEstimates estimates, UUID territoryId, Map<String, 
 		HousingGroupPlacement automatic = placed != null ? placed
 				: new HousingGroupPlacement(before.buildings().withHousing(before.sourceTotal()), HousingPlacement.FAR, List.of());
 		return HousingCorrector.apply(automatic, before.correction().correction(), territories,
-				before.correction().reviews().contains(HousingReview.SHAPE_CHANGED));
+				before.correction().reviews().stream().filter(DETECTED::contains).collect(Collectors.toSet()));
 	}
 
 	/** Bâtiments dont la situation change dans le territoire. */

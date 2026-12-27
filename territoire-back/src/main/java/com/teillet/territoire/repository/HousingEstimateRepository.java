@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -39,17 +38,18 @@ public class HousingEstimateRepository {
 
 	private final JdbcTemplate jdbc;
 
-	/** Import des groupes de bâtiments de la version active. */
-	public Optional<HousingSource> findActiveSource() {
+	/** Imports de la version active, un par source. */
+	public List<HousingSource> findActiveSources() {
 		return jdbc.query("""
 				SELECT i.id, i.source, i.vintage, i.licence, i.perimeter, i.loaded_at
 				FROM public.housing_snapshot s
 				JOIN public.housing_snapshot_import si ON si.snapshot_id = s.id
 				JOIN public.housing_import i ON i.id = si.import_id
-				WHERE s.active AND i.source = 'BDNB'
+				WHERE s.active
+				ORDER BY i.source
 				""", (row, index) -> new HousingSource(row.getObject("id", UUID.class), row.getString("source"),
 				row.getString("vintage"), row.getString("licence"), row.getString("perimeter"),
-				row.getTimestamp("loaded_at").toInstant())).stream().findFirst();
+				row.getTimestamp("loaded_at").toInstant()));
 	}
 
 	/** Territoires en service, avec ou sans pâtés. */
