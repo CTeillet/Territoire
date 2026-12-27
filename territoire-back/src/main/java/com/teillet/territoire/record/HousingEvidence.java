@@ -11,8 +11,12 @@ import java.util.UUID;
 public record HousingEvidence(List<Construction> constructions, List<Address> addresses) {
 	public static final HousingEvidence NONE = new HousingEvidence(List.of(), List.of());
 
-	/** @param coverages part de la construction (0 à 1) dans chaque territoire touché */
-	public record Construction(String id, boolean fictiveGeometry, Map<UUID, Double> coverages, List<IgnObject> ignObjects) {
+	/**
+	 * @param height        en mètres, null si inconnue
+	 * @param fictiveHeight hauteur mise par défaut par la BDNB, faute de mesure
+	 * @param coverages     part de la construction (0 à 1) dans chaque territoire touché
+	 */
+	public record Construction(String id, boolean fictiveGeometry, Double height, boolean fictiveHeight, Map<UUID, Double> coverages, List<IgnObject> ignObjects) {
 	}
 
 	/**

@@ -142,7 +142,8 @@ final class HousingDistributor {
 			}
 			return new ConstructionDto(construction.id(),
 					evidence.addresses().stream().filter(address -> address.constructionIds().contains(construction.id())).map(HousingDistributor::label).toList(),
-					counts.isEmpty() ? null : counts.stream().mapToInt(Integer::intValue).sum(), name(places.get(construction.id())), notes);
+					counts.isEmpty() ? null : counts.stream().mapToInt(Integer::intValue).sum(), name(places.get(construction.id())),
+					construction.height(), construction.fictiveHeight(), notes);
 		}).sorted(Comparator.comparing(ConstructionDto::housingCount, Comparator.nullsLast(Comparator.reverseOrder()))).toList();
 		List<AddressDto> addresses = evidence.addresses().stream().map(address -> {
 			Item item = item(address, null, places);

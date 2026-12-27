@@ -87,6 +87,7 @@ export function HousingMap({
   const [layers, setLayers] = useState(saved.layers);
   const [categories, setCategories] = useState(saved.categories);
   const [pendingOnly, setPendingOnly] = useState(saved.pendingOnly);
+  const [relief, setRelief] = useState(saved.relief);
   const [territoryId, setTerritoryId] = useState(
     target ? target.territoryId : saved.territoryId
   );
@@ -201,6 +202,7 @@ export function HousingMap({
     layers,
     categories,
     pendingOnly,
+    relief,
     territoryId,
     buildingId: selectedId,
     legend,
@@ -279,6 +281,15 @@ export function HousingMap({
         >
           À traiter
         </Button>
+        <Button
+          variant={relief ? "default" : "outline"}
+          size="sm"
+          aria-pressed={relief}
+          title="Montrer la hauteur des bâtiments"
+          onClick={() => setRelief((current) => !current)}
+        >
+          Relief
+        </Button>
         <span
           role="status"
           className="ml-auto text-sm text-muted-foreground tabular-nums"
@@ -325,6 +336,7 @@ export function HousingMap({
             categories={categories}
             filter={filter}
             pendingOnly={pendingOnly}
+            relief={relief}
             territory={territory}
             selectedId={selectedId}
             camera={saved.camera}
@@ -396,6 +408,7 @@ export function HousingMap({
               onLayers={setLayers}
               categories={categories}
               onCategories={setCategories}
+              relief={relief}
             />
           </div>
         )}

@@ -81,6 +81,7 @@ export function HousingMapLegend({
   onLayers,
   categories,
   onCategories,
+  relief,
 }: {
   counts: HousingMapData["counts"];
   background: HousingMapBackground;
@@ -90,6 +91,8 @@ export function HousingMapLegend({
   onLayers: (layers: HousingMapLayer[]) => void;
   categories: readonly HousingMapCategory[];
   onCategories: (categories: HousingMapCategory[]) => void;
+  /** Vue en relief. */
+  relief: boolean;
 }) {
   const id = useId();
   const all = Object.keys(HOUSING_MAP_CATEGORIES) as HousingMapCategory[];
@@ -153,6 +156,25 @@ export function HousingMapLegend({
           {complete ? "Tout masquer" : "Tout afficher"}
         </button>
       </Section>
+      {relief && (
+        <Section title="Relief">
+          <p className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="size-5 shrink-0 rounded-xs border border-green-600"
+              style={{
+                background:
+                  "repeating-linear-gradient(180deg, #16a34a 0 2.5px, #fff 2.5px 5px)",
+              }}
+            />
+            Rayé : hauteur supposée, faute de mesure
+          </p>
+          <p className="text-xs text-muted-foreground">
+            À plat : hauteur inconnue. Tournez et inclinez la carte à deux
+            doigts ou avec le bouton droit de la souris.
+          </p>
+        </Section>
+      )}
       <div className="space-y-1 text-xs text-muted-foreground">
         <p>
           Couleur pleine et trait continu : estimation fiable. Couleur pâle et

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import HousingMapCanvas from "@/components/housing/map/housing-map-canvas";
 import { loadIgnStyle } from "@/lib/ign-plan";
 import { HOUSING_MAP_CATEGORIES } from "@/models/housing-map";
@@ -36,6 +36,9 @@ interface FakeMap {
   };
   options: Record<string, unknown>;
   addImage: ReturnType<typeof vi.fn>;
+  dragRotate: Record<"enable" | "disable", ReturnType<typeof vi.fn>>;
+  easeTo: ReturnType<typeof vi.fn>;
+  removeControl: ReturnType<typeof vi.fn>;
   remove: ReturnType<typeof vi.fn>;
 }
 
@@ -45,9 +48,17 @@ vi.mock("@/lib/maplibre", () => {
     under: FakeMap["under"] = [];
     zoom = 12;
     canvas = document.createElement("canvas");
-    touchZoomRotate = { disableRotation: vi.fn() };
-    keyboard = { disableRotation: vi.fn() };
+    touchZoomRotate = { disableRotation: vi.fn(), enableRotation: vi.fn() };
+    keyboard = { disableRotation: vi.fn(), enableRotation: vi.fn() };
+    dragRotate = { enable: vi.fn(), disable: vi.fn() };
+    touchPitch = { enable: vi.fn(), disable: vi.fn() };
     addControl = vi.fn();
+    removeControl = vi.fn();
+    easeTo = vi.fn();
+    setSourceTileLodParams = vi.fn();
+    pitch = 0;
+    getPitch = () => this.pitch;
+    getBearing = () => 0;
     fitBounds = vi.fn();
     setFilter = vi.fn();
     setLayoutProperty = vi.fn();
@@ -97,6 +108,7 @@ const props = {
   ) as (keyof typeof HOUSING_MAP_CATEGORIES)[],
   filter: "ALL" as const,
   pendingOnly: false,
+  relief: false,
   territory: null,
   camera: null,
   selectedId: null,
@@ -202,7 +214,12 @@ describe("Dessin de la carte des bâtiments", () => {
     expect(first.map.options).toMatchObject(camera);
     expect(first.map.fitBounds).not.toHaveBeenCalled();
     first.map.handlers.moveend({});
-    expect(props.onCamera).toHaveBeenCalledWith({ ...camera, zoom: 12 });
+    expect(props.onCamera).toHaveBeenCalledWith({
+      ...camera,
+      zoom: 12,
+      pitch: 0,
+      bearing: 0,
+    });
     first.unmount();
     maps.length = 0;
 
@@ -267,5 +284,55 @@ describe("Dessin de la carte des bâtiments", () => {
     expect(map.addImage).not.toHaveBeenCalled();
     map.handlers.styleimagemissing({ id: "logements-hachures" });
     expect(map.addImage).toHaveBeenCalledTimes(1);
+    map.handlers.styleimagemissing({ id: "logements-rayures-COUNTED" });
+    expect(map.addImage).toHaveBeenCalledTimes(2);
+  });
+
+  it("incline la carte en relief, puis la remet à plat", async () => {
+    const { map, rerender } = await open();
+    const visibility = () =>
+      map.setLayoutProperty.mock.calls
+        .filter(([id]) => id === "relief-connu")
+        .at(-1);
+    expect(visibility()).toEqual(["relief-connu", "visibility", "none"]);
+    expect(map.dragRotate.enable).not.toHaveBeenCalled();
+
+    rerender(<HousingMapCanvas {...props} relief />);
+    expect(visibility()).toEqual(["relief-connu", "visibility", "visible"]);
+    expect(map.easeTo).toHaveBeenLastCalledWith({ pitch: 50 });
+    expect(map.dragRotate.enable).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("Zoomez");
+    map.zoom = 16.2;
+    act(() => map.handlers.zoom({}));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    rerender(<HousingMapCanvas {...props} />);
+    expect(map.easeTo).toHaveBeenLastCalledWith({ pitch: 0, bearing: 0 });
+    expect(map.dragRotate.disable).toHaveBeenCalled();
+    expect(map.removeControl).toHaveBeenCalled();
+    expect(visibility()).toEqual(["relief-connu", "visibility", "none"]);
+  });
+
+  it("rouvre le relief comme il était, et un volume donne son bâtiment", async () => {
+    const camera = {
+      center: [2.4, 48.7] as [number, number],
+      zoom: 17,
+      pitch: 35,
+      bearing: 20,
+    };
+    const { map } = await open({ camera, relief: true });
+    expect(map.options).toMatchObject({ pitch: 35, bearing: 20 });
+    map.under = [
+      {
+        layers: ["relief-connu"],
+        properties: { id: "c1", building: "b1", category: "COUNTED" },
+      },
+    ];
+    map.handlers.click({ point: {} });
+    expect(props.onSelect).toHaveBeenLastCalledWith({
+      id: "b1",
+      category: "COUNTED",
+      reliability: null,
+    });
   });
 });

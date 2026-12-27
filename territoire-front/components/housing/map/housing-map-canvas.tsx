@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type {
   GeoJSONSource,
+  IControl,
   Map as MaplibreMap,
   StyleSpecification,
   VectorTileSource,
@@ -21,6 +22,10 @@ import {
   HousingMapEmphasis,
   housingMapStyle,
   mapLocale,
+  MAX_PITCH,
+  RELIEF_PITCH,
+  RELIEF_ZOOM,
+  stripesImage,
   SELECTED_LAYER,
   selectedFilter,
   TERRITORIES_FILL,
@@ -79,6 +84,7 @@ export default function HousingMapCanvas({
   categories,
   filter,
   pendingOnly,
+  relief,
   territory,
   selectedId,
   camera,
@@ -97,6 +103,8 @@ export default function HousingMapCanvas({
   filter: HousingFilter;
   /** Mode « À traiter » : le reste est estompé. */
   pendingOnly: boolean;
+  /** Vue en relief : carte inclinée, que l'on peut tourner. */
+  relief: boolean;
   /** Territoire mis en évidence. */
   territory: HousingMapTerritory | null;
   selectedId: string | null;
@@ -116,8 +124,11 @@ export default function HousingMapCanvas({
   const [ready, setReady] = useState<{
     map: MaplibreMap;
     style: StyleSpecification;
+    compass: IControl;
   } | null>(null);
-  const props = { data, camera, focus };
+  /** Trop loin pour le relief. */
+  const [far, setFar] = useState(false);
+  const props = { data, camera, focus, relief };
   const events = { onSelect, onTerritory, onCamera, onPlanError };
   const latest = useRef({ ...props, ...events });
   useEffect(() => {
@@ -138,7 +149,7 @@ export default function HousingMapCanvas({
         }),
       ]);
       if (cancelled || !container.current) return;
-      const { data, camera, focus, onPlanError } = latest.current;
+      const { data, camera, focus, relief, onPlanError } = latest.current;
       if (!plan) onPlanError();
       drawn.current = data.version;
       maplibregl.addProtocol(TILE_PROTOCOL, async ({ url }, { signal }) => {
@@ -161,7 +172,11 @@ export default function HousingMapCanvas({
               bounds: boundsOfPoints(inService.map(({ label }) => label)),
               fitBoundsOptions: { padding: margins(container.current, false) },
             }))),
+        pitch: relief ? camera?.pitch || RELIEF_PITCH : 0,
+        bearing: relief ? (camera?.bearing ?? 0) : 0,
         ...FLAT_MAP,
+        maxPitch: MAX_PITCH,
+        pitchWithRotate: true,
         locale: mapLocale("Carte des bâtiments"),
       });
       created = map;
@@ -173,9 +188,11 @@ export default function HousingMapCanvas({
       );
       map.addControl(new maplibregl.ScaleControl(), "bottom-left");
       map.on("styleimagemissing", ({ id }) => {
-        if (id === HATCH_IMAGE && !map.hasImage(id))
-          map.addImage(id, hatchImage());
+        const image = id === HATCH_IMAGE ? hatchImage() : stripesImage(id);
+        if (image && !map.hasImage(id)) map.addImage(id, image);
       });
+      const measure = () => setFar(map.getZoom() < RELIEF_ZOOM);
+      map.on("zoom", measure);
       map.on("click", ({ point }) => {
         const at = (ids: string[]) =>
           map.queryRenderedFeatures(point, {
@@ -183,9 +200,15 @@ export default function HousingMapCanvas({
           })[0];
         const building = at(BUILDING_TARGETS);
         if (building) {
-          const { id, category, reliability } = building.properties;
-          latest.current.onSelect({
+          const {
             id,
+            building: group,
+            category,
+            reliability,
+          } = building.properties;
+          latest.current.onSelect({
+            // Une construction donne le bâtiment dont elle fait partie
+            id: group ?? id,
             category,
             reliability: reliability ?? null,
           });
@@ -201,7 +224,12 @@ export default function HousingMapCanvas({
       });
       map.on("moveend", () => {
         const { lng, lat } = map.getCenter();
-        latest.current.onCamera({ center: [lng, lat], zoom: map.getZoom() });
+        latest.current.onCamera({
+          center: [lng, lat],
+          zoom: map.getZoom(),
+          pitch: map.getPitch(),
+          bearing: map.getBearing(),
+        });
       });
       for (const layer of BUILDING_TARGETS) {
         map.on("mouseenter", layer, () => {
@@ -212,7 +240,15 @@ export default function HousingMapCanvas({
         });
       }
       map.on("load", () => {
-        if (!cancelled) setReady({ map, style });
+        if (cancelled) return;
+        // Au loin aussi, les constructions : elles ne sont que dans les tuiles les plus précises
+        map.setSourceTileLodParams(1, MAX_PITCH, "batiments");
+        measure();
+        setReady({
+          map,
+          style,
+          compass: new maplibregl.NavigationControl({ showZoom: false }),
+        });
       });
     })();
     return () => {
@@ -248,17 +284,37 @@ export default function HousingMapCanvas({
 
   useEffect(() => {
     if (!ready) return;
-    for (const { group, filter: own, layer } of housingLayers(minZoom)) {
+    for (const { group, relief: volume, filter: own, layer } of housingLayers(
+      minZoom
+    )) {
       if (group)
         ready.map.setLayoutProperty(
           layer.id,
           "visibility",
-          layers.includes(group) ? "visible" : "none"
+          layers.includes(group) && (relief || !volume) ? "visible" : "none"
         );
       if (own)
         ready.map.setFilter(layer.id, buildingFilter(own, categories, filter));
     }
-  }, [ready, minZoom, layers, categories, filter]);
+  }, [ready, minZoom, layers, categories, filter, relief]);
+
+  useEffect(() => {
+    if (!ready || !relief) return;
+    const { map, compass } = ready;
+    const gestures = [map.dragRotate, map.touchPitch];
+    gestures.forEach((gesture) => gesture.enable());
+    map.touchZoomRotate.enableRotation();
+    map.keyboard.enableRotation();
+    map.addControl(compass, "bottom-right");
+    if (map.getPitch() === 0) map.easeTo({ pitch: RELIEF_PITCH });
+    return () => {
+      gestures.forEach((gesture) => gesture.disable());
+      map.touchZoomRotate.disableRotation();
+      map.keyboard.disableRotation();
+      map.removeControl(compass);
+      map.easeTo({ pitch: 0, bearing: 0 });
+    };
+  }, [ready, relief]);
 
   const territoryId = territory?.id ?? null;
   useEffect(() => {
@@ -292,5 +348,17 @@ export default function HousingMapCanvas({
     });
   }, [ready, focus]);
 
-  return <div ref={container} className="size-full" />;
+  return (
+    <>
+      <div ref={container} className="size-full" />
+      {relief && far && (
+        <p
+          role="status"
+          className="pointer-events-none absolute inset-x-0 top-15 mx-auto w-fit rounded-md border bg-background px-3 py-1.5 text-sm shadow-md"
+        >
+          Zoomez pour voir le relief
+        </p>
+      )}
+    </>
+  );
 }
