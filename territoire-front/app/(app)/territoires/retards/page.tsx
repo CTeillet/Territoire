@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Territory } from "@/models/territory";
-import { format } from "date-fns";
+import { addDays, format, parseISO, subDays } from "date-fns";
 import { fr } from "date-fns/locale";
 import { useAuth } from "@/hooks/use-auth";
+import { useReminderSettings } from "@/hooks/use-reminder-settings";
 import { useAppDispatch, useAppSelector } from "@/store/store";
 import {
   extendTerritory,
@@ -53,7 +54,9 @@ import { cn } from "@/lib/utils";
 type Group = {
   personId: string;
   personName: string;
+  // Prénom et nom tels qu'écrits dans le message de rappel
   firstName: string;
+  fullName: string;
   // Faux quand le nom ne correspond à aucune personne : pas de fiche à ouvrir
   hasProfile: boolean;
   phone?: string;
@@ -141,6 +144,10 @@ function findPerson(
   });
 }
 
+function formatShortDate(date: Date): string {
+  return format(date, "dd MMM yyyy", { locale: fr });
+}
+
 function territoryCount(count: number): string {
   return count === 1 ? "1 territoire" : `${count} territoires`;
 }
@@ -175,6 +182,7 @@ export default function LateTerritoriesPage() {
   const remindersLoading = useAppSelector((state) => state.reminders.loading);
   const persons = useAppSelector((state) => state.persons.persons);
   const user = useAppSelector((state) => state.auth.user);
+  const { delayDays } = useReminderSettings();
 
   // Filter late territories from the store using useMemo
   const territories = useMemo(() => {
@@ -226,13 +234,16 @@ export default function LateTerritoriesPage() {
     return format(new Date(dateString), "dd MMMM yyyy", { locale: fr });
   };
 
-  // Vérifie si un territoire a déjà un rappel pour la personne pendant son attribution en cours
-  const hasReminder = (territory: Territory, personKey: string) => {
+  // Date du dernier rappel de la personne pour un territoire pendant son attribution en cours
+  const lastReminderDate = (
+    territory: Territory,
+    personKey: string
+  ): string | null => {
     const person = findPerson(persons, personKey);
     const personId = person?.id || personKey;
     const normKey = normalizeSearchText(personKey);
 
-    return reminders.some((reminder) => {
+    const matching = reminders.filter((reminder) => {
       const matchesPerson =
         reminder.personId === personId ||
         reminder.personId === personKey ||
@@ -250,6 +261,19 @@ export default function LateTerritoriesPage() {
         isDuringCurrentAssignment(reminder.reminderDate, territory.assignedOn)
       );
     });
+    return matching.reduce<string | null>(
+      (last, { reminderDate }) =>
+        last && last > reminderDate ? last : reminderDate,
+      null
+    );
+  };
+
+  // Comme côté serveur, un rappel plus ancien que le délai réglé n'empêche pas
+  // d'en refaire un : la personne n'a pas donné de nouvelles.
+  const delayStart = format(subDays(new Date(), delayDays), "yyyy-MM-dd");
+  const isRecentlyReminded = (territory: Territory, personKey: string) => {
+    const last = lastReminderDate(territory, personKey);
+    return last !== null && last > delayStart;
   };
 
   const canExtend = canManageAssignments(user?.role);
@@ -327,6 +351,12 @@ export default function LateTerritoriesPage() {
       const firstName = person?.firstName
         ? capitalizeName(person.firstName)
         : displayName;
+      const fullName = person
+        ? [person.firstName, person.lastName]
+            .filter(Boolean)
+            .map(capitalizeName)
+            .join(" ")
+        : displayName;
       const phone = person?.phoneNumber;
 
       const existing = map.get(personId);
@@ -335,6 +365,7 @@ export default function LateTerritoriesPage() {
         personId: personId,
         personName: displayName,
         firstName: firstName,
+        fullName: fullName,
         hasProfile: !!person,
         phone: phone,
         territories: [],
@@ -365,7 +396,37 @@ export default function LateTerritoriesPage() {
   };
 
   const isFullyReminded = (g: Group) =>
-    g.territories.every((t) => hasReminder(t, g.personId));
+    g.territories.every((t) => isRecentlyReminded(t, g.personId));
+
+  // Où en sont les rappels d'un groupe déjà rappelé en tout ou partie
+  const reminderSummary = (g: Group) => {
+    if (isFullyReminded(g)) {
+      const firstReminder = g.territories
+        .map((t) => lastReminderDate(t, g.personId)!)
+        .sort()[0];
+      const nextDate = addDays(parseISO(firstReminder), delayDays);
+      return (
+        <span className={cn("block text-sm", toneText.success)}>
+          Tout est déjà rappelé · nouvelle relance dès le{" "}
+          {formatShortDate(nextDate)}
+        </span>
+      );
+    }
+    const lastUnanswered = g.territories
+      .filter((t) => !isRecentlyReminded(t, g.personId))
+      .map((t) => lastReminderDate(t, g.personId))
+      .filter((date) => date !== null)
+      .sort()
+      .at(-1);
+    return (
+      lastUnanswered && (
+        <span className={cn("block text-sm", toneText.warning)}>
+          À relancer · dernier rappel le{" "}
+          {formatShortDate(parseISO(lastUnanswered))}
+        </span>
+      )
+    );
+  };
 
   const sortedGroups = sortGroups(groups, sortKey, isFullyReminded);
 
@@ -387,15 +448,16 @@ export default function LateTerritoriesPage() {
     const g = group(personId);
     if (!g) return;
 
-    // Seuls les territoires sélectionnés pas encore rappelés reçoivent un rappel
+    // Seuls les territoires sélectionnés pas rappelés récemment reçoivent un rappel
     const toRemind = selectedTerritories(g, territoryIds).filter(
-      (t) => !hasReminder(t, g.personId)
+      (t) => !isRecentlyReminded(t, g.personId)
     );
     if (toRemind.length === 0) {
-      toast.info("Les territoires sélectionnés ont déjà été rappelés");
+      toast.info("Les territoires sélectionnés ont été rappelés récemment");
       return;
     }
 
+    const remindedNames: string[] = [];
     for (const t of toRemind) {
       const resultAction = await dispatch(
         createReminder({ territoryId: t.id, personId: g.personId })
@@ -403,9 +465,15 @@ export default function LateTerritoriesPage() {
       if (createReminder.rejected.match(resultAction)) {
         const msg = (resultAction.payload as string) || `Échec pour ${t.name}`;
         toast.error(msg);
+      } else {
+        remindedNames.push(t.name);
       }
     }
-    toast.success("Rappels enregistrés pour ce groupe");
+    if (remindedNames.length === toRemind.length) {
+      toast.success("Rappels enregistrés pour ce groupe");
+    } else if (remindedNames.length > 0) {
+      toast.success(`Rappels enregistrés pour ${remindedNames.join(", ")}`);
+    }
     dispatch(fetchReminders());
   };
 
@@ -418,9 +486,9 @@ export default function LateTerritoriesPage() {
     const g = group(personId);
     if (!g) return;
     const selected = selectedTerritories(g, territoryIds);
-    // Si tout ce qui est sélectionné est déjà rappelé, on bloque (comme le serveur)
-    if (selected.every((t) => hasReminder(t, g.personId))) {
-      toast.info("Les territoires sélectionnés ont déjà été rappelés");
+    // Si tout ce qui est sélectionné a été rappelé récemment, on bloque (comme le serveur)
+    if (selected.every((t) => isRecentlyReminded(t, g.personId))) {
+      toast.info("Les territoires sélectionnés ont été rappelés récemment");
       return;
     }
     let failures = 0;
@@ -517,17 +585,9 @@ export default function LateTerritoriesPage() {
                       <span className="block text-sm text-muted-foreground">
                         {territoryCount(g.territories.length)} · plus ancien
                         retard le{" "}
-                        {g.oldest
-                          ? format(new Date(g.oldest), "dd MMM yyyy", {
-                              locale: fr,
-                            })
-                          : "N/A"}
+                        {g.oldest ? formatShortDate(new Date(g.oldest)) : "N/A"}
                       </span>
-                      {isFullyReminded(g) && (
-                        <span className={cn("block text-sm", toneText.success)}>
-                          Tout est déjà rappelé
-                        </span>
-                      )}
+                      {reminderSummary(g)}
                     </span>
                   </button>
                   <div className="flex w-full gap-2 md:w-auto">
@@ -555,7 +615,7 @@ export default function LateTerritoriesPage() {
                       data={{
                         person: {
                           id: g.personId,
-                          name: g.personName,
+                          name: g.fullName,
                           firstName: g.firstName,
                           phone: g.phone ?? null,
                         },
@@ -564,7 +624,8 @@ export default function LateTerritoriesPage() {
                           name: t.name,
                           assignedOn: t.assignedOn,
                           waitedFor: t.waitedFor,
-                          reminded: hasReminder(t, g.personId),
+                          remindedOn: lastReminderDate(t, g.personId),
+                          reminded: isRecentlyReminded(t, g.personId),
                         })),
                       }}
                     />
@@ -586,7 +647,8 @@ export default function LateTerritoriesPage() {
                               À rendre le {formatDate(t.waitedFor)}
                             </span>
                             <ReminderStatusBadge
-                              hasReminder={hasReminder(t, t.assignedTo)}
+                              lastReminder={lastReminderDate(t, t.assignedTo)}
+                              isRecent={isRecentlyReminded(t, t.assignedTo)}
                             />
                             {canExtend && (
                               <Button

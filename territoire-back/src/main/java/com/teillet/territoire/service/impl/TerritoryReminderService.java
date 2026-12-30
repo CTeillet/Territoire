@@ -8,6 +8,7 @@ import com.teillet.territoire.model.Territory;
 import com.teillet.territoire.model.TerritoryReminder;
 import com.teillet.territoire.repository.TerritoryReminderRepository;
 import com.teillet.territoire.service.IPersonService;
+import com.teillet.territoire.service.ISettingService;
 import com.teillet.territoire.service.ITerritoryReminderService;
 import com.teillet.territoire.service.ITerritoryService;
 import com.teillet.territoire.service.IWahaClient;
@@ -32,6 +33,7 @@ public class TerritoryReminderService implements ITerritoryReminderService {
     private final ITerritoryService territoryService;
     private final IPersonService personService;
     private final IWahaClient wahaClient;
+    private final ISettingService settingService;
 
 	@Override
     @Transactional
@@ -42,12 +44,7 @@ public class TerritoryReminderService implements ITerritoryReminderService {
 
         Person person = personService.getPerson(personId);
 
-        // Si tous les territoires fournis ont déjà un rappel pour cette personne depuis leur attribution, on bloque
-        boolean allAlreadyReminded = territories.stream()
-                .allMatch(t -> hasReminder(t.getId(), personId));
-        if (allAlreadyReminded) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tous les territoires sélectionnés ont déjà un rappel pour cette personne");
-        }
+        requireTerritoryToRemind(territories, personId);
 
         TerritoryReminder reminder = TerritoryReminder.builder()
                 .territories(territories)
@@ -93,12 +90,7 @@ public class TerritoryReminderService implements ITerritoryReminderService {
             }
         }
 
-        // Bloquer si tous les territoires de la requête ont déjà un rappel pour cette personne depuis leur attribution
-        boolean allAlreadyReminded = territories.stream()
-                .allMatch(t -> hasReminder(t.getId(), personId));
-        if (allAlreadyReminded) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tous les territoires sélectionnés ont déjà un rappel pour cette personne");
-        }
+        requireTerritoryToRemind(territories, personId);
 
         // persist reminder with messageSend and territories list
         TerritoryReminder reminder = TerritoryReminder.builder()
@@ -152,9 +144,31 @@ public class TerritoryReminderService implements ITerritoryReminderService {
                 .collect(Collectors.toList());
     }
 
-    /** Seuls comptent les rappels de l'attribution en cours : un territoire prolongé peut être relancé à nouveau. */
+    /**
+     * Seuls comptent les rappels de l'attribution en cours (un territoire prolongé peut être relancé à nouveau) datant de
+     * moins du délai réglé : au-delà, la personne n'a pas donné de nouvelles et peut être relancée.
+     */
     @Override
-    public boolean hasReminder(UUID territoryId, UUID personId) {
-        return territoryReminderRepository.existsDuringCurrentAssignment(territoryId, personId);
+    public boolean hasRecentReminder(UUID territoryId, UUID personId) {
+        return hasReminderAfter(territoryId, personId, LocalDate.now().minusDays(reminderDelayDays()));
+    }
+
+    private boolean hasReminderAfter(UUID territoryId, UUID personId, LocalDate after) {
+        return territoryReminderRepository.existsDuringCurrentAssignmentAfter(territoryId, personId, after);
+    }
+
+    private int reminderDelayDays() {
+        return settingService.getReminderSettings().getDelayDays();
+    }
+
+    /** Refuse une relance qui ne concernerait que des territoires rappelés il y a moins du délai réglé. */
+    private void requireTerritoryToRemind(List<Territory> territories, UUID personId) {
+        int delayDays = reminderDelayDays();
+        LocalDate after = LocalDate.now().minusDays(delayDays);
+        if (territories.stream().allMatch(t -> hasReminderAfter(t.getId(), personId, after))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Tous les territoires sélectionnés ont été rappelés à cette personne il y a moins de %d jour%s"
+                            .formatted(delayDays, delayDays > 1 ? "s" : ""));
+        }
     }
 }

@@ -46,11 +46,12 @@ public interface ITerritoryReminderService {
     List<TerritoryReminderDto> getAllReminders();
     
     /**
-     * Check if the person has already been reminded for the territory during its current assignment
-     * (reminders from previous assignments, e.g. before an extension, are ignored)
+     * Check if the person has recently been reminded for the territory: during its current assignment (reminders from
+     * previous assignments, e.g. before an extension, are ignored) and within the delay set in the reminder settings.
+     * Once that delay is over, the person can be reminded again.
      * @param territoryId the territory ID
      * @param personId the person ID
-     * @return true if a reminder exists for the current assignment
+     * @return true if it is too early for a new reminder
      */
-    boolean hasReminder(UUID territoryId, UUID personId);
+    boolean hasRecentReminder(UUID territoryId, UUID personId);
 }

@@ -49,6 +49,14 @@ describe("LateReminderMessage", () => {
       );
   });
 
+  it("indique les variables utilisables, dont le prénom", async () => {
+    render(<LateReminderMessage />);
+    await screen.findByDisplayValue("Bonjour {{ person.name }}");
+
+    expect(screen.getByText("{{ person.firstName }}")).toBeInTheDocument();
+    expect(screen.getByText("{{ territories.size }}")).toBeInTheDocument();
+  });
+
   it("refuse d'enregistrer un gabarit invalide", async () => {
     render(<LateReminderMessage />);
     const textarea = await screen.findByDisplayValue(

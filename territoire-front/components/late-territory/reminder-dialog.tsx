@@ -55,7 +55,9 @@ export interface ReminderDialogData {
     name: string;
     assignedOn: string | null;
     waitedFor: string | null;
-    // Déjà rappelé pendant l'attribution en cours : non sélectionné à l'ouverture
+    // Dernier rappel pendant l'attribution en cours
+    remindedOn?: string | null;
+    // Rappel trop récent pour en refaire un : non sélectionné à l'ouverture
     reminded?: boolean;
   }>;
 
@@ -147,7 +149,7 @@ export function ReminderDialog({
     selectedIds.includes(t.id)
   );
   const selectedTerritoryIds = selectedTerritories.map((t) => t.id);
-  // Un rappel doit concerner au moins un territoire pas encore rappelé
+  // Un rappel doit concerner au moins un territoire qui n'a pas été rappelé récemment
   const hasTerritoryToRemind = selectedTerritories.some((t) => !t.reminded);
 
   // Le message type ne mentionne que les territoires sélectionnés
@@ -189,7 +191,7 @@ export function ReminderDialog({
           disabled={triggerDisabled}
           title={
             triggerDisabled
-              ? "Tous les territoires de cette personne ont déjà été rappelés"
+              ? "Tous les territoires de cette personne ont été rappelés récemment"
               : undefined
           }
         >
@@ -230,7 +232,8 @@ export function ReminderDialog({
                 >
                   <span className="font-medium">{t.name}</span>
                   <span className="text-muted-foreground">
-                    {t.reminded && "Déjà rappelé · "}
+                    {t.remindedOn &&
+                      `Rappelé le ${format(new Date(t.remindedOn), "dd MMM yyyy", { locale: fr })} · `}
                     {t.waitedFor
                       ? `échéance ${format(new Date(t.waitedFor), "dd MMM yyyy", { locale: fr })}`
                       : "sans échéance"}
@@ -241,7 +244,8 @@ export function ReminderDialog({
           </ul>
           {!hasTerritoryToRemind && (
             <p className="text-sm text-muted-foreground">
-              Sélectionnez au moins un territoire pas encore rappelé.
+              Sélectionnez au moins un territoire qui n&#39;a pas été rappelé
+              récemment.
             </p>
           )}
         </fieldset>

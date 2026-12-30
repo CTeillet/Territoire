@@ -4,6 +4,7 @@ import com.teillet.territoire.dto.AccessSettingsDto;
 import com.teillet.territoire.dto.DurationSettingsDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.MapThemeSettingsDto;
+import com.teillet.territoire.dto.ReminderSettingsDto;
 import com.teillet.territoire.enums.MapView;
 import com.teillet.territoire.enums.PlanTheme;
 
@@ -15,6 +16,11 @@ public interface ISettingService {
 
     String getLateReminderMessage();
     String updateLateReminderMessage(String message);
+
+    /** Délai avant une nouvelle relance (14 jours tant qu'il n'a pas été réglé). */
+    ReminderSettingsDto getReminderSettings();
+
+    ReminderSettingsDto updateReminderSettings(ReminderSettingsDto settings);
 
     /** Réglages de l'accès numérique ; les gabarits non personnalisés valent leur valeur par défaut. */
     AccessSettingsDto getAccessSettings();

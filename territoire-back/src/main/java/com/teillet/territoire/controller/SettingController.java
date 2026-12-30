@@ -4,6 +4,7 @@ import com.teillet.territoire.dto.AccessSettingsDto;
 import com.teillet.territoire.dto.DurationSettingsDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.MapThemeSettingsDto;
+import com.teillet.territoire.dto.ReminderSettingsDto;
 import com.teillet.territoire.service.ISettingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,18 @@ class SettingController {
         // Allow empty message to reset; trim excessive whitespace
         String sanitized = message == null ? "" : message.trim();
         return ResponseEntity.ok(settingService.updateLateReminderMessage(sanitized));
+    }
+
+    /** Lu par tous : la page des retards en déduit les personnes à relancer. */
+    @GetMapping("/relances")
+    public ResponseEntity<ReminderSettingsDto> getReminderSettings() {
+        return ResponseEntity.ok(settingService.getReminderSettings());
+    }
+
+    @PutMapping("/relances")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPERVISEUR')")
+    public ResponseEntity<ReminderSettingsDto> updateReminderSettings(@Valid @RequestBody ReminderSettingsDto settings) {
+        return ResponseEntity.ok(settingService.updateReminderSettings(settings));
     }
 
     @GetMapping("/acces-numerique")

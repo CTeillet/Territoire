@@ -17,6 +17,7 @@ import { ExportTerritoriesMapButton } from "@/components/parameters/other-parame
 import SettingsTab from "@/components/parameters/other-parameter/settings-tab";
 import DataTab from "@/components/parameters/other-parameter/data-tab";
 import { DurationsSection } from "@/components/parameters/other-parameter/durations-section";
+import { ReminderDelaySection } from "@/components/parameters/other-parameter/reminder-delay-section";
 import { ContactsPhoneSection } from "@/components/parameters/other-parameter/contacts-phone-section";
 import { toast } from "sonner";
 import * as authFetchModule from "@/utils/auth-fetch";
@@ -568,6 +569,70 @@ describe("ExportTerritoriesMapButton", () => {
   });
 });
 
+describe("ReminderDelaySection", () => {
+  it("charge puis enregistre le délai avant une nouvelle relance", async () => {
+    const api = mockApi({
+      "GET /api/settings/relances": { delayDays: 14 },
+      "PUT /api/settings/relances": { delayDays: 21 },
+    });
+    render(<ReminderDelaySection />);
+
+    const delay = screen.getByLabelText("Délai (jours)");
+    await waitFor(() => expect(delay).toHaveValue(14));
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+    // Rien à enregistrer tant que la valeur n'a pas changé
+    expect(save).toBeDisabled();
+
+    fireEvent.change(delay, { target: { value: "21" } });
+    await userEvent.click(save);
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Délai enregistré")
+    );
+    expect(api).toHaveBeenCalledWith(
+      "/api/settings/relances",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ delayDays: 21 }),
+      })
+    );
+    expect(save).toBeDisabled();
+  });
+
+  it("refuse un délai hors bornes et signale les erreurs de l'API", async () => {
+    mockApi({
+      "GET /api/settings/relances": { delayDays: 14 },
+      "PUT /api/settings/relances": jsonResponse(
+        { error: "Accès refusé" },
+        403
+      ),
+    });
+    render(<ReminderDelaySection />);
+    const delay = screen.getByLabelText("Délai (jours)");
+    await waitFor(() => expect(delay).toHaveValue(14));
+
+    fireEvent.change(delay, { target: { value: "0" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Le délai doit être un nombre entier de jours entre 1 et 90."
+    );
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+
+    fireEvent.change(delay, { target: { value: "7" } });
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Accès refusé")
+    );
+  });
+
+  it("signale l'échec du chargement", async () => {
+    mockApi({ "GET /api/settings/relances": networkError });
+    render(<ReminderDelaySection />);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByLabelText("Délai (jours)")).toBeDisabled();
+  });
+});
+
 describe("DurationsSection", () => {
   const durations = { assignmentDurationMonths: 4, pendingDurationMonths: 4 };
 
@@ -831,6 +896,7 @@ describe("SettingsTab", () => {
         target: null,
       },
       "GET /api/settings/late-reminder-message": jsonResponse(""),
+      "GET /api/settings/relances": { delayDays: 14 },
       "GET /api/settings/recapitulatif-retards": {
         recipients: [],
         mailConfigured: true,
@@ -846,6 +912,7 @@ describe("SettingsTab", () => {
       "Sources des logements",
       "Relances",
       "Message de relance",
+      "Délai avant une nouvelle relance",
       "Récapitulatif des retards par e-mail",
     ]);
   });

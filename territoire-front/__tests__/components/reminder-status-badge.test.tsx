@@ -3,13 +3,20 @@ import { render, screen } from "@testing-library/react";
 import { ReminderStatusBadge } from "@/components/late-territory/reminder-status-badge";
 
 describe("ReminderStatusBadge", () => {
-  it("should show 'Rappel envoyé' when hasReminder is true", () => {
-    render(<ReminderStatusBadge hasReminder={true} />);
-    expect(screen.getByText("Rappel envoyé")).toBeInTheDocument();
+  it("donne la date d'un rappel récent", () => {
+    render(<ReminderStatusBadge lastReminder="2026-12-20" isRecent={true} />);
+    expect(screen.getByText("Rappelé le 20 déc. 2026")).toBeInTheDocument();
   });
 
-  it("should show 'Pas de rappel' when hasReminder is false", () => {
-    render(<ReminderStatusBadge hasReminder={false} />);
+  it("propose de relancer quand le rappel est ancien", () => {
+    render(<ReminderStatusBadge lastReminder="2026-12-01" isRecent={false} />);
+    expect(
+      screen.getByText("À relancer · rappelé le 01 déc. 2026")
+    ).toBeInTheDocument();
+  });
+
+  it("signale l'absence de rappel", () => {
+    render(<ReminderStatusBadge lastReminder={null} isRecent={false} />);
     expect(screen.getByText("Pas de rappel")).toBeInTheDocument();
   });
 });

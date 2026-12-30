@@ -1,5 +1,6 @@
 package com.teillet.territoire.service;
 
+import com.teillet.territoire.dto.ReminderSettingsDto;
 import com.teillet.territoire.dto.TerritoryReminderDto;
 import com.teillet.territoire.enums.TerritoryStatus;
 import com.teillet.territoire.model.Person;
@@ -39,8 +40,13 @@ class TerritoryReminderServiceTest {
 	@Mock
 	private IWahaClient wahaClient;
 
+	@Mock
+	private ISettingService settingService;
+
 	@InjectMocks
 	private TerritoryReminderService territoryReminderService;
+
+	private static final int DELAY_DAYS = 10;
 
 	private UUID territoryId;
 	private UUID personId;
@@ -64,13 +70,21 @@ class TerritoryReminderServiceTest {
 				.lastName("Doe")
 				.phoneNumber("+33612345678")
 				.build();
+
+		lenient().when(settingService.getReminderSettings()).thenReturn(new ReminderSettingsDto(DELAY_DAYS));
+	}
+
+	/** Rappelé, ou non, depuis moins du délai réglé. */
+	private void remindedRecently(boolean reminded) {
+		when(territoryReminderRepository.existsDuringCurrentAssignmentAfter(
+				territoryId, personId, LocalDate.now().minusDays(DELAY_DAYS))).thenReturn(reminded);
 	}
 
 	@Test
 	void testCreateReminder_Success() {
 		when(territoryService.getTerritory(territoryId)).thenReturn(territory);
 		when(personService.getPerson(personId)).thenReturn(person);
-		when(territoryReminderRepository.existsDuringCurrentAssignment(territoryId, personId)).thenReturn(false);
+		remindedRecently(false);
 
 		TerritoryReminder saved = TerritoryReminder.builder()
 				.id(UUID.randomUUID())
@@ -92,7 +106,7 @@ class TerritoryReminderServiceTest {
 	void testCreateReminder_ThrowsWhenAllAlreadyReminded() {
 		when(territoryService.getTerritory(territoryId)).thenReturn(territory);
 		when(personService.getPerson(personId)).thenReturn(person);
-		when(territoryReminderRepository.existsDuringCurrentAssignment(territoryId, personId)).thenReturn(true);
+		remindedRecently(true);
 
 		assertThrows(ResponseStatusException.class, () ->
 				territoryReminderService.createReminder(List.of(territoryId), personId, "Notes"));
@@ -103,7 +117,7 @@ class TerritoryReminderServiceTest {
 	void testSendWhatsAppReminder_Success() {
 		when(personService.getPerson(personId)).thenReturn(person);
 		when(territoryService.getTerritory(territoryId)).thenReturn(territory);
-		when(territoryReminderRepository.existsDuringCurrentAssignment(territoryId, personId)).thenReturn(false);
+		remindedRecently(false);
 
 		TerritoryReminder saved = TerritoryReminder.builder()
 				.id(UUID.randomUUID())
@@ -173,10 +187,13 @@ class TerritoryReminderServiceTest {
 	void testSendWhatsAppReminder_AllAlreadyReminded_ThrowsException() {
 		when(personService.getPerson(personId)).thenReturn(person);
 		when(territoryService.getTerritory(territoryId)).thenReturn(territory);
-		when(territoryReminderRepository.existsDuringCurrentAssignment(territoryId, personId)).thenReturn(true);
+		remindedRecently(true);
 
-		assertThrows(ResponseStatusException.class, () ->
+		ResponseStatusException refused = assertThrows(ResponseStatusException.class, () ->
 				territoryReminderService.sendWhatsAppReminder(List.of(territoryId), personId, "Message"));
+		assertEquals("Tous les territoires sélectionnés ont été rappelés à cette personne il y a moins de 10 jours",
+				refused.getReason());
+		verify(wahaClient, never()).sendMessage(any(), any());
 	}
 
 	@Test
@@ -227,8 +244,8 @@ class TerritoryReminderServiceTest {
 	}
 
 	@Test
-	void testHasReminder() {
-		when(territoryReminderRepository.existsDuringCurrentAssignment(territoryId, personId)).thenReturn(true);
-		assertTrue(territoryReminderService.hasReminder(territoryId, personId));
+	void testHasRecentReminder() {
+		remindedRecently(true);
+		assertTrue(territoryReminderService.hasRecentReminder(territoryId, personId));
 	}
 }

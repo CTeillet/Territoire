@@ -7,6 +7,7 @@ import com.teillet.territoire.dto.AccessSettingsDto;
 import com.teillet.territoire.dto.DurationSettingsDto;
 import com.teillet.territoire.dto.HousingSettingsDto;
 import com.teillet.territoire.dto.MapThemeSettingsDto;
+import com.teillet.territoire.dto.ReminderSettingsDto;
 import com.teillet.territoire.enums.MapView;
 import com.teillet.territoire.enums.PlanTheme;
 import com.teillet.territoire.model.Setting;
@@ -53,6 +54,8 @@ public class SettingService implements ISettingService {
 
     /** Durée d'attribution et d'attente tant qu'elles n'ont pas été réglées dans les paramètres. */
     public static final int DEFAULT_DURATION_MONTHS = 4;
+    /** Délai avant une nouvelle relance tant qu'il n'a pas été réglé dans les paramètres. */
+    public static final int DEFAULT_REMINDER_DELAY_DAYS = 14;
     private static final int DEFAULT_HOUSING_COVERAGE_PERCENT = 95;
     private static final int DEFAULT_HOUSING_NEARBY_METERS = 25;
     private static final int DEFAULT_HOUSING_VERY_SMALL_PERCENT = 50;
@@ -92,6 +95,21 @@ public class SettingService implements ISettingService {
         s.setLateReminderMessage(message);
         settingRepository.save(s);
         return s.getLateReminderMessage();
+    }
+
+    @Override
+    public ReminderSettingsDto getReminderSettings() {
+        return ReminderSettingsDto.builder()
+                .delayDays(Optional.ofNullable(getSingleton().getReminderDelayDays()).orElse(DEFAULT_REMINDER_DELAY_DAYS))
+                .build();
+    }
+
+    @Override
+    public ReminderSettingsDto updateReminderSettings(ReminderSettingsDto settings) {
+        Setting s = getSingleton();
+        s.setReminderDelayDays(settings.getDelayDays());
+        settingRepository.save(s);
+        return getReminderSettings();
     }
 
     @Override
