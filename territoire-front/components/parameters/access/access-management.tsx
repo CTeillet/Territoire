@@ -54,6 +54,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAppSelector } from "@/store/store";
 import { validateTemplate } from "@/lib/template";
+import { TemplateVariables } from "@/components/parameters/template-variables";
 import {
   ACCESS_STATUS_LABELS,
   AccessSettings,
@@ -422,22 +423,6 @@ function SettingCard({
         {children}
       </CardContent>
     </Card>
-  );
-}
-
-function TemplateVariables({ names }: { names: string[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-      Variables :
-      {names.map((name) => (
-        <code
-          key={name}
-          className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground"
-        >
-          {`{{ ${name} }}`}
-        </code>
-      ))}
-    </div>
   );
 }
 

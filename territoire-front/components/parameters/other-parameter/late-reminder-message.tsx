@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { validateTemplate } from "@/lib/template";
 import { Copy } from "lucide-react";
 import { authFetch } from "@/utils/auth-fetch";
+import { TemplateVariables } from "@/components/parameters/template-variables";
 
 export function LateReminderMessage({
   showTitle = true,
@@ -92,6 +93,9 @@ export function LateReminderMessage({
         className="min-h-40"
         placeholder="Saisissez ici le message de relance à utiliser..."
         disabled={loading}
+      />
+      <TemplateVariables
+        names={["person.firstName", "person.name", "territories.size", "link"]}
       />
       <div className="flex gap-2">
         <Button
