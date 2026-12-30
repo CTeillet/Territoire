@@ -19,6 +19,14 @@ class UtilsTest {
 	}
 
 	@Test
+	void testCapitalize_EachPartOfCompoundNames() {
+		assertEquals("Marie-Claire", Utils.capitalize("MARIE-CLAIRE"));
+		assertEquals("Jean Pierre", Utils.capitalize("jean pierre"));
+		assertEquals("Éloïse", Utils.capitalize("ÉLOÏSE"));
+		assertEquals("Anne-Élise Le Gall", Utils.formatName("ANNE-ÉLISE", "LE GALL"));
+	}
+
+	@Test
 	void testFormatName() {
 		assertEquals("Jean Dupont", Utils.formatName("jean", "dupont"));
 		assertEquals("Jean Dupont", Utils.formatName("JEAN", "DUPONT"));
