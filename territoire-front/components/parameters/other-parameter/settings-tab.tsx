@@ -3,6 +3,7 @@ import { HousingSection } from "@/components/parameters/other-parameter/housing-
 import { HousingSources } from "@/components/parameters/other-parameter/housing-sources";
 import { DurationsSection } from "@/components/parameters/other-parameter/durations-section";
 import { LateReminderMessage } from "@/components/parameters/other-parameter/late-reminder-message";
+import { ReminderDelaySection } from "@/components/parameters/other-parameter/reminder-delay-section";
 import { LateReportSection } from "@/components/parameters/other-parameter/late-report-section";
 import {
   ParameterGroup,
@@ -31,6 +32,9 @@ export default function SettingsTab() {
       <ParameterGroup title="Relances">
         <ParameterItem title="Message de relance">
           <LateReminderMessage showTitle={false} />
+        </ParameterItem>
+        <ParameterItem title="Délai avant une nouvelle relance">
+          <ReminderDelaySection />
         </ParameterItem>
         <ParameterItem title="Récapitulatif des retards par e-mail">
           <LateReportSection showTitle={false} />

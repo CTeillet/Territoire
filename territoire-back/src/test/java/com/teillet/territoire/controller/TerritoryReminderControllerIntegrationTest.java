@@ -7,11 +7,13 @@ import com.teillet.territoire.enums.TerritoryType;
 import com.teillet.territoire.model.Assignment;
 import com.teillet.territoire.model.City;
 import com.teillet.territoire.model.Person;
+import com.teillet.territoire.model.Setting;
 import com.teillet.territoire.model.Territory;
 import com.teillet.territoire.model.TerritoryReminder;
 import com.teillet.territoire.repository.AssignmentRepository;
 import com.teillet.territoire.repository.CityRepository;
 import com.teillet.territoire.repository.PersonRepository;
+import com.teillet.territoire.repository.SettingRepository;
 import com.teillet.territoire.repository.TerritoryReminderRepository;
 import com.teillet.territoire.repository.TerritoryRepository;
 import com.teillet.territoire.service.IWahaClient;
@@ -64,6 +66,9 @@ class TerritoryReminderControllerIntegrationTest {
 	@Autowired
 	private CityRepository cityRepository;
 
+	@Autowired
+	private SettingRepository settingRepository;
+
 	@MockitoBean
 	private IWahaClient wahaClient;
 
@@ -81,6 +86,7 @@ class TerritoryReminderControllerIntegrationTest {
 		territoryRepository.deleteAll();
 		personRepository.deleteAll();
 		cityRepository.deleteAll();
+		settingRepository.deleteAll();
 	}
 
 	@BeforeEach
@@ -170,13 +176,46 @@ class TerritoryReminderControllerIntegrationTest {
 
 	@Test
 	@WithMockUser(roles = "ADMIN")
-	void testSendWhatsAppReminder_RefusedWhenAlreadyRemindedDuringCurrentAssignment() throws Exception {
+	void testSendWhatsAppReminder_RefusedWhenRecentlyRemindedDuringCurrentAssignment() throws Exception {
 		reminder(today.minusDays(10));
 
 		sendWhatsAppReminder().andExpect(status().isBadRequest());
 
 		verify(wahaClient, never()).sendMessage(anyString(), anyString());
 		assertThat(territoryReminderRepository.count()).isEqualTo(1);
+	}
+
+	@Test
+	@WithMockUser(roles = "ADMIN")
+	void testSendWhatsAppReminder_AllowedAgainOnceDelayIsOver() throws Exception {
+		// Sans réglage, le délai est de 14 jours : la veille, il est encore trop tôt
+		reminder(today.minusDays(13));
+		checkReminder().andExpect(content().string("true"));
+		sendWhatsAppReminder()
+				.andExpect(status().isBadRequest());
+
+		territoryReminderRepository.deleteAll();
+		reminder(today.minusDays(14));
+		checkReminder().andExpect(content().string("false"));
+		sendWhatsAppReminder().andExpect(status().isCreated());
+
+		// La première relance reste dans l'historique, et la nouvelle ouvre un nouveau délai
+		assertThat(territoryReminderRepository.count()).isEqualTo(2);
+		assertThat(lastReminderDateOfLateReport()).isEqualTo(today);
+		sendWhatsAppReminder().andExpect(status().isBadRequest());
+		verify(wahaClient, times(1)).sendMessage(anyString(), anyString());
+	}
+
+	@Test
+	@WithMockUser(roles = "ADMIN")
+	void testSendWhatsAppReminder_FollowsDelayFromSettings() throws Exception {
+		settingRepository.save(Setting.builder().publishersCount(0).reminderDelayDays(30).build());
+		reminder(today.minusDays(20));
+		sendWhatsAppReminder().andExpect(status().isBadRequest());
+
+		settingRepository.deleteAll();
+		settingRepository.save(Setting.builder().publishersCount(0).reminderDelayDays(20).build());
+		sendWhatsAppReminder().andExpect(status().isCreated());
 	}
 
 	@Test
@@ -203,7 +242,7 @@ class TerritoryReminderControllerIntegrationTest {
 
 		checkReminder().andExpect(status().isOk()).andExpect(content().string("true"));
 		assertThat(lastReminderDateOfLateReport()).isEqualTo(today);
-		// Une seconde relance pendant la même attribution reste refusée
+		// Une seconde relance le même jour reste refusée
 		sendWhatsAppReminder().andExpect(status().isBadRequest());
 		verify(wahaClient, times(1)).sendMessage(anyString(), anyString());
 	}

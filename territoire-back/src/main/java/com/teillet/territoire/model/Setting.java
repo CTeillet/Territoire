@@ -21,6 +21,10 @@ public class Setting {
     @Column(name = "late_reminder_message", columnDefinition = "TEXT")
     private String lateReminderMessage;
 
+    /** Délai en jours avant de pouvoir relancer à nouveau une personne sans nouvelles. Null = 14 jours. */
+    @Column(name = "reminder_delay_days")
+    private Integer reminderDelayDays;
+
     /** Envoi automatique d'un message WhatsApp (avec le lien personnel) à chaque attribution. Null = désactivé. */
     @Column(name = "assignment_notification_enabled")
     private Boolean assignmentNotificationEnabled;

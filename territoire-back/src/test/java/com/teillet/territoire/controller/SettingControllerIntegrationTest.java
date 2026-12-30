@@ -152,6 +152,36 @@ class SettingControllerIntegrationTest {
 	}
 
 	@Test
+	@WithMockUser(roles = "GESTIONNAIRE")
+	void testGetReminderSettings_DefaultReadableByAll() throws Exception {
+		mockMvc.perform(get("/api/settings/relances"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.delayDays").value(14));
+
+		mockMvc.perform(put("/api/settings/relances")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"delayDays\":21}"))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	@WithMockUser(roles = "SUPERVISEUR")
+	void testUpdateReminderSettings() throws Exception {
+		mockMvc.perform(put("/api/settings/relances")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"delayDays\":21}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.delayDays").value(21));
+		assertEquals(21, settingRepository.findAll().getFirst().getReminderDelayDays());
+
+		mockMvc.perform(put("/api/settings/relances")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"delayDays\":0}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("Le délai avant une nouvelle relance doit être d'au moins 1 jour"));
+	}
+
+	@Test
 	@WithMockUser(roles = "SUPERVISEUR")
 	void testUpdateLateReminderMessage() throws Exception {
 		mockMvc.perform(put("/api/settings/late-reminder-message")

@@ -156,6 +156,7 @@ describe("ReminderDialog", () => {
           name: "R-14",
           assignedOn: "2026-01-01",
           waitedFor: "2026-04-01",
+          remindedOn: "2026-05-20",
           reminded: true,
         },
       ],
@@ -171,7 +172,7 @@ describe("ReminderDialog", () => {
 
     const checkbox = (name: RegExp) => screen.getByRole("checkbox", { name });
 
-    it("sélectionne à l'ouverture les seuls territoires pas encore rappelés", async () => {
+    it("sélectionne à l'ouverture les seuls territoires pas rappelés récemment", async () => {
       render(dialog({ data: threeTerritories() }));
 
       await userEvent.click(screen.getByText("Rappeler tout"));
@@ -179,7 +180,7 @@ describe("ReminderDialog", () => {
       expect(checkbox(/R-12/)).toBeChecked();
       expect(checkbox(/R-13/)).toBeChecked();
       expect(checkbox(/R-14/)).not.toBeChecked();
-      expect(checkbox(/R-14/)).toHaveAccessibleName(/Déjà rappelé/);
+      expect(checkbox(/R-14/)).toHaveAccessibleName(/Rappelé le 20 mai 2026/);
       expect(
         await screen.findByDisplayValue("Territoires : R-12;R-13;")
       ).toBeInTheDocument();
@@ -237,12 +238,12 @@ describe("ReminderDialog", () => {
 
       await userEvent.click(checkbox(/R-12/));
       await userEvent.click(checkbox(/R-13/));
-      // Un territoire déjà rappelé ne suffit pas à justifier un nouveau rappel
+      // Un territoire rappelé récemment ne suffit pas à justifier un nouveau rappel
       await userEvent.click(checkbox(/R-14/));
 
       expect(
         screen.getByText(
-          "Sélectionnez au moins un territoire pas encore rappelé."
+          "Sélectionnez au moins un territoire qui n'a pas été rappelé récemment."
         )
       ).toBeInTheDocument();
       expect(

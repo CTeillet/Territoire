@@ -67,8 +67,8 @@ public class TerritoryReminderController {
     public ResponseEntity<Boolean> hasReminder(
             @RequestParam UUID territoryId,
             @RequestParam UUID personId) {
-        log.info("Vérification de l'existence d'un rappel pour le territoire {} et la personne {}", territoryId, personId);
-        boolean hasReminder = territoryReminderService.hasReminder(territoryId, personId);
+        log.info("Vérification de l'existence d'un rappel récent pour le territoire {} et la personne {}", territoryId, personId);
+        boolean hasReminder = territoryReminderService.hasRecentReminder(territoryId, personId);
         return ResponseEntity.ok(hasReminder);
     }
 }

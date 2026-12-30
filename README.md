@@ -7,7 +7,7 @@ L'application permet d'attribuer, suivre et organiser la distribution de territo
 - Gestion des territoires avec quatre statuts : **disponible, attribué, en attente, en retard**.
 - Attribution d'un territoire à une personne (échéance à 4 mois), retour, prolongation et annulation.
 - Passage automatique en retard et remise à disposition des territoires en attente (tâches de nuit).
-- Rappels WhatsApp (via WAHA) pour les territoires en retard.
+- Rappels WhatsApp (via WAHA) pour les territoires en retard. Une personne rappelée peut l'être à nouveau si le territoire est toujours en retard après un délai (14 jours par défaut, Paramètres > Réglages > Relances) ; une prolongation repart de zéro.
 - Récapitulatif hebdomadaire par e-mail des territoires en retard (lundi 8 h) : personne, échéance, durée du retard et dernière relance. Destinataires dans Paramètres > Autres paramètres, avec un bouton d'envoi immédiat pour tester.
 - Espace « mes territoires » : chaque personne reçoit un lien personnel (`/m/<jeton>`) pour consulter ses territoires en cours (carte, adresses à ne pas visiter) et les rendre elle-même. Envoi par WhatsApp, automatique à l'attribution si activé ; gestion (renvoi, régénération, révocation, expiration) dans Paramètres > Accès numériques et sur la fiche de chaque personne. Coexiste avec les cartes papier.
 - Campagnes, statistiques, historique quotidien des statuts.

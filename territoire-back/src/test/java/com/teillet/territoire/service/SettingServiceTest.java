@@ -2,6 +2,7 @@ package com.teillet.territoire.service;
 
 import com.teillet.territoire.dto.DurationSettingsDto;
 import com.teillet.territoire.dto.MapThemeSettingsDto;
+import com.teillet.territoire.dto.ReminderSettingsDto;
 import com.teillet.territoire.enums.MapView;
 import com.teillet.territoire.enums.PlanTheme;
 import com.teillet.territoire.model.Setting;
@@ -108,6 +109,18 @@ class SettingServiceTest {
 		when(settingRepository.findAll()).thenReturn(List.of(setting));
 
 		assertEquals(List.of(PlanTheme.PLACES, PlanTheme.BUILDINGS), settingService.getMapThemes(MapView.CARD));
+	}
+
+	@Test
+	void testReminderSettings_DefaultThenUpdate() {
+		when(settingRepository.findAll()).thenReturn(List.of(setting));
+		when(settingRepository.save(any(Setting.class))).thenAnswer(inv -> inv.getArgument(0));
+
+		assertEquals(14, settingService.getReminderSettings().getDelayDays());
+
+		assertEquals(21, settingService.updateReminderSettings(new ReminderSettingsDto(21)).getDelayDays());
+		assertEquals(21, setting.getReminderDelayDays());
+		verify(settingRepository).save(setting);
 	}
 
 	@Test

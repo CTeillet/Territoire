@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { addMonths, format } from "date-fns";
+import { addMonths, format, subDays } from "date-fns";
+import { fr } from "date-fns/locale";
 import LateTerritoriesPage from "@/app/(app)/territoires/retards/page";
 import { toast } from "sonner";
 import { mockApi, renderWithStore, jsonResponse } from "../test-utils";
@@ -42,8 +43,12 @@ const geojson = {
   ],
 };
 
-// Rappel envoyé pendant l'attribution en cours (territoires attribués le 1er janvier)
-const remindedOn = "2026-02-01";
+// Rappels envoyés pendant l'attribution en cours (territoires attribués le 1er janvier 2026)
+const daysAgo = (days: number) =>
+  format(subDays(new Date(), days), "yyyy-MM-dd");
+const shortDate = (isoDate: string) =>
+  format(new Date(isoDate), "dd MMM yyyy", { locale: fr });
+const remindedOn = daysAgo(3);
 
 const persons = [
   {
@@ -70,6 +75,7 @@ describe("Page des territoires en retard", () => {
       "GET /api/territory-reminders": reminders,
       "GET /api/personnes": persons,
       "GET /api/settings/late-reminder-message": "Salut {{ person.firstName }}",
+      "GET /api/settings/relances": { delayDays: 14 },
       "POST /api/territory-reminders": { id: "r1" },
       "POST /api/territory-reminders/whatsapp": { id: "r2" },
       ...extra,
@@ -154,7 +160,9 @@ describe("Page des territoires en retard", () => {
         .getAllByRole("link", { name: /^R-1/ })
         .map((link) => link.textContent)
     ).toEqual(["R-13", "R-12"]);
-    expect(within(header).getByText("Rappel envoyé")).toBeInTheDocument();
+    expect(
+      within(header).getByText(`Rappelé le ${shortDate(remindedOn)}`)
+    ).toBeInTheDocument();
     expect(within(header).getByText("Pas de rappel")).toBeInTheDocument();
 
     await userEvent.click(toggle);
@@ -205,7 +213,138 @@ describe("Page des territoires en retard", () => {
     );
     await userEvent.click(await screen.findByText("Marquer rappels envoyés"));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Refusé"));
+    // Un refus par territoire, puis les rappels sont relus
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+    expect(toast.error).toHaveBeenCalledWith("Refusé");
+    await waitFor(() =>
+      expect(
+        api.mock.calls.filter(
+          ([url, init]) =>
+            url === "/api/territory-reminders" && init?.method !== "POST"
+        )
+      ).toHaveLength(2)
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("ne confirme que les rappels manuels enregistrés quand l'un d'eux échoue", async () => {
+    let calls = 0;
+    setup([], {
+      "POST /api/territory-reminders": () =>
+        ++calls === 1
+          ? jsonResponse({ error: "Refusé" }, 400)
+          : { id: "r1", personId: "p1", territoryIds: ["t2"] },
+    });
+    renderWithStore(<LateTerritoriesPage />);
+
+    const header = (await screen.findByText("JEAN Dupont")).closest(
+      "div.border"
+    )! as HTMLElement;
+    await userEvent.click(
+      within(header).getByRole("button", { name: "Rappeler" })
+    );
+    await userEvent.click(await screen.findByText("Marquer rappels envoyés"));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Rappels enregistrés pour R-13"
+      )
+    );
+    expect(toast.error).toHaveBeenCalledWith("Refusé");
+  });
+
+  describe("nouvelle relance", () => {
+    const personHeader = async () =>
+      (await screen.findByText("JEAN Dupont")).closest(
+        "div.border"
+      )! as HTMLElement;
+    const reminderOf = (territoryIds: string[], reminderDate: string) => ({
+      id: `${territoryIds}-${reminderDate}`,
+      personId: "p1",
+      territoryIds,
+      reminderDate,
+    });
+
+    it("redevient possible une fois le délai passé sans nouvelles", async () => {
+      setup([
+        reminderOf(["t1", "t2"], daysAgo(40)),
+        reminderOf(["t1", "t2"], daysAgo(14)),
+      ]);
+      renderWithStore(<LateTerritoriesPage />);
+
+      const header = await personHeader();
+      expect(
+        within(header).getByText(
+          `À relancer · dernier rappel le ${shortDate(daysAgo(14))}`
+        )
+      ).toBeInTheDocument();
+      await userEvent.click(groupToggle(header, "JEAN Dupont"));
+      expect(
+        within(header).getAllByText(
+          `À relancer · rappelé le ${shortDate(daysAgo(14))}`
+        )
+      ).toHaveLength(2);
+
+      await userEvent.click(
+        within(header).getByRole("button", { name: "Rappeler" })
+      );
+      await screen.findByDisplayValue("Salut Jean");
+      await userEvent.click(screen.getByText("Envoyer par WhatsApp"));
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith(
+          "Messages WhatsApp envoyés et rappels enregistrés"
+        )
+      );
+      expect(
+        api.mock.calls.find(([url]) =>
+          url.startsWith("/api/territory-reminders/whatsapp")
+        )![0]
+      ).toBe(
+        "/api/territory-reminders/whatsapp?territoryIds=t1,t2&personId=p1"
+      );
+    });
+
+    it("ne propose d'office que les territoires dont le délai est passé", async () => {
+      setup([reminderOf(["t1"], daysAgo(20)), reminderOf(["t2"], daysAgo(2))]);
+      renderWithStore(<LateTerritoriesPage />);
+
+      const header = await personHeader();
+      expect(
+        within(header).getByText(
+          `À relancer · dernier rappel le ${shortDate(daysAgo(20))}`
+        )
+      ).toBeInTheDocument();
+      await userEvent.click(
+        within(header).getByRole("button", { name: "Rappeler" })
+      );
+
+      expect(screen.getByRole("checkbox", { name: /R-12/ })).toBeChecked();
+      const recent = screen.getByRole("checkbox", { name: /R-13/ });
+      expect(recent).not.toBeChecked();
+      expect(recent).toHaveAccessibleName(
+        new RegExp(`Rappelé le ${shortDate(daysAgo(2))}`)
+      );
+    });
+
+    it("attend le délai réglé dans les paramètres et annonce la date", async () => {
+      setup(
+        [reminderOf(["t1"], daysAgo(20)), reminderOf(["t2"], daysAgo(16))],
+        { "GET /api/settings/relances": { delayDays: 30 } }
+      );
+      renderWithStore(<LateTerritoriesPage />);
+
+      const header = await personHeader();
+      // Le premier territoire à pouvoir être relancé l'est 30 jours après son rappel
+      expect(
+        await within(header).findByText(
+          `Tout est déjà rappelé · nouvelle relance dès le ${shortDate(daysAgo(-10))}`
+        )
+      ).toBeInTheDocument();
+      expect(
+        within(header).getByRole("button", { name: "Rappeler" })
+      ).toBeDisabled();
+    });
   });
 
   it("envoie un rappel WhatsApp groupé pour tous les territoires de la personne", async () => {
@@ -235,6 +374,25 @@ describe("Page des territoires en retard", () => {
     expect(whatsapp[1]).toEqual(
       expect.objectContaining({ method: "POST", body: "Salut Jean" })
     );
+  });
+
+  it("met le prénom et le nom en forme dans le message, comme on les écrit", async () => {
+    setup([], {
+      "GET /api/settings/late-reminder-message":
+        "{{ person.firstName }} / {{ person.name }}",
+    });
+    renderWithStore(<LateTerritoriesPage />);
+
+    const header = (await screen.findByText("JEAN Dupont")).closest(
+      "div.border"
+    )! as HTMLElement;
+    await userEvent.click(
+      within(header).getByRole("button", { name: "Rappeler" })
+    );
+
+    expect(
+      await screen.findByDisplayValue("Jean / Jean Dupont")
+    ).toBeInTheDocument();
   });
 
   it("signale l'échec de l'envoi WhatsApp", async () => {
@@ -341,7 +499,7 @@ describe("Page des territoires en retard", () => {
     ).toBeDisabled();
     // Sur téléphone, pas d'infobulle : l'état est écrit dans l'en-tête
     expect(
-      within(header).getByText("Tout est déjà rappelé")
+      within(header).getByText(/^Tout est déjà rappelé/)
     ).toBeInTheDocument();
     const unknown = screen
       .getByText("Personne Inconnue")
@@ -379,7 +537,7 @@ describe("Page des territoires en retard", () => {
     expect(remindAll).toBeEnabled();
     await userEvent.click(groupToggle(header, "JEAN Dupont"));
     expect(await within(header).findAllByText("Pas de rappel")).toHaveLength(2);
-    expect(within(header).queryByText("Rappel envoyé")).not.toBeInTheDocument();
+    expect(within(header).queryByText(/rappelé le/i)).not.toBeInTheDocument();
 
     await userEvent.click(remindAll);
     await userEvent.click(await screen.findByText("Marquer rappels envoyés"));
@@ -631,7 +789,9 @@ describe("Page des territoires en retard", () => {
             type: "FeatureCollection",
             features: [feature("t4", "R-15", "AVAILABLE", "N/A")],
           })
-        : jsonResponse([])
+        : jsonResponse(
+            url === "/api/settings/relances" ? { delayDays: 14 } : []
+          )
     );
     renderWithStore(<LateTerritoriesPage />);
 
