@@ -1,7 +1,7 @@
 services:
   postgis:
     # Même version que la production (docker-compose.yml)
-    image: postgis/postgis:17-3.6
+    image: postgis/postgis:17-3.7
     container_name: postgis_container
     restart: always
     environment:
